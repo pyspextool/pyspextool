@@ -21,6 +21,7 @@ DRIVER_FILE_PREFIX_DEFAULT = 'driver'
 VERSION = batch.VERSION
 AUTHORS = [
 	'Adam Burgasser',
+	'Vivian Liu'
 	'Jean Marroquin',
 	'Evan Watson']
 
@@ -249,16 +250,6 @@ class runBatch():
 			par = batch.readDriver(driver_file)
 			par['DRIVER_FILE'] = driver_file
 			par['LOG_FILE'] = log_file
-
-# stop if there are no science or calibration files - skipping this
-#			print(par)
-#			if 'OBS_SET' not in list(par.keys()):
-			# if 'CAL_SETS' not in list(par.keys()) and args['no_cals']==False:
-			# 	logger.info('No calibration sets listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
-			# 	return
-			# if 'OBS_SET' not in [x[:7] for x in list(par.keys())] and args['only_cals']==False:
-			# 	logger.info('No science files listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
-			# 	return
 
 # add in additional keywords for specific reduction steps:
 			par['PAUSE'] = False

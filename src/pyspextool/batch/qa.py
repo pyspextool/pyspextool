@@ -2,33 +2,18 @@
 
 # standard packages
 import copy
-#from datetime import datetime
-#import getpass
 import glob
-#from io import StringIO
 import logging
 logger = logging.getLogger(__name__)
 import os
-#import re
 import shutil
-#import sys
 import warnings
-#import yaml
 
 # external packages
 from astropy.coordinates import SkyCoord,match_coordinates_sky
-#from astropy.coordinates import Angle,SkyCoord,Galactic,BarycentricTrueEcliptic,match_coordinates_sky,search_around_sky
-#from astropy.io import fits
-#from astroquery.simbad import Simbad
-#Simbad.TIMEOUT = 60
-#from astropy.table import Table
-#from astropy.time import Time
 from astropy.utils.exceptions import AstropyWarning
 warnings.simplefilter('ignore', category=AstropyWarning)
-#from astroquery.xmatch import XMatch
-#XMatch.TIMEOUT = 180 # time out for XMatch search
 import astropy.units as u
-#import ast
 import numpy as np
 import pandas as pd
 pd.set_option('mode.chained_assignment',None) # suppress pandas warnings
@@ -40,20 +25,15 @@ from pyspextool.batch import batch
 from pyspextool.io.simbad_mirrors import select_simbad_mirror
 simbad_url = select_simbad_mirror()
 from pyspextool.io.files import extract_filestring,make_full_path
-# from pyspextool.io.read_spectra_fits import read_spectra_fits
-# from pyspextool.utils.arrays import numberList
-# from pyspextool.io.simbad_mirrors import simbad_available
 
-#VERSION = '2026 Nov 27'
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 ERROR_CHECKING = True
-DRIVER_DEFAULT_FILENAME = 'driver.txt'
-QA_IMAGE_FOLDER = 'images'
-QA_SPECTRA_FOLDER = 'spectra'
 QA_PARAMETERS = {
 	'FOLDER': 'qa',
 	'FILENAME': 'index.html',
+	'IMAGE_FOLDER': 'images',
+	'SPECTRA_FOLDER': 'spectra',
 	'TEMPLATE_FILE': os.path.join(DIR,'qa_template.html'),
 	'SOURCE_TEMPLATE_FILE': os.path.join(DIR,'qa_source_template.html'),
 	'SINGLE_PLOT_TEMPLATE_FILE': os.path.join(DIR,'qa_singleplot_template.html'),
@@ -78,27 +58,6 @@ SOURCE_PARAMETERS = {
 	'PS-EX': 'ps',
 	}
 
-# these are required parameters for target sequences
-TARGET_PARAMETERS_REQUIRED = {
-	'KEY': 'SCI_SET',
-	'MODE': 'SXD',
-	'SLIT': '0.8x15',
-	'FIX-MOVE': 'fixed',
-	'PS-EX': 'ps',
-	'NOD': 'A-B',
-	'NAME': 'target',
-	'PREFIX': 'spc',
-	'FILES': '1-2',
-	'FLAT_FILE': 'flat.fits',
-	'WAVECAL_FILE': 'wavecal.fits',
-	'STD_NAME': 'standard',
-	'STD_SPT': 'standard',
-	'STD_FILES': '3-4',
-#	'DIFF_AIRMASS': 0.0,
-	'OPTIONS': 'None',
-	}
-
-
 
 
 #############################
@@ -108,8 +67,8 @@ TARGET_PARAMETERS_REQUIRED = {
 def makeQApage(
 	driver_input,
 	log_file:str='',
-	image_folder:str=QA_IMAGE_FOLDER,
-	spectra_folder:str=QA_SPECTRA_FOLDER,
+	image_folder:str=QA_PARAMETERS['IMAGE_FOLDER'],
+	spectra_folder:str=QA_PARAMETERS['SPECTRA_FOLDER'],
 	log_html_name:str='',
 	options:dict={},
 #	show_options:bool=False,
@@ -632,388 +591,4 @@ def makeQApage(
 
 	return
 
-
-
-
-# # std data from the observing log
-# 		sci_log = obslog[obslog['TARGET_NAME']==sci_param['STD_NAME']]
-# 		sci_log.reset_index(inplace=True)
-# 		if len(sci_log)>0:
-# 			stxt = stxt.replace('[STD_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])))
-# 			stxt = stxt.replace('[STD_TYPE]','({})'.format(str(sci_log.loc[0,'LIT_SPT'])))
-# 			if tz>0: stxt = stxt.replace('[DELTA_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])-tz))
-# 			else: stxt = stxt.replace('[DELTA_AIRMASS]','N/A')
-# 			stdcoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
-# 			sep = stdcoord.separation(srccoord).degree
-# 			stxt = stxt.replace('[DELTA_ANGLE]','{:.2f} deg'.format(sep))
-
-
-
-# 	scikeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x,list(driver.keys())))
-# 	scikeys.sort()
-# 	imodes = []
-# 	for sci in scikeys:
-# 		stxt = copy.deepcopy(source_txt)
-# 		sci_param = driver[sci]
-# 		imodes.append(sci_param['MODE'])
-# # data from the driver file		
-# 		for x in list(OBSERVATION_PARAMETERS_REQUIRED.keys()):
-# 			stxt = stxt.replace('['+x+']',str(sci_param[x]))
-# # target data from the observing log
-# 		sci_log = obslog[obslog['TARGET_NAME']==sci_param['TARGET_NAME']]
-# 		sci_log.reset_index(inplace=True)
-# 		tz = 0.
-# 		if len(sci_log)>0:
-# 			for x in ['RA','DEC','SLIT']:
-# 				stxt = stxt.replace('['+x+']',str(sci_log.loc[0,x]))
-# 			tz = float(sci_log.loc[0,'AIRMASS'])
-# 			stxt = stxt.replace('[AIRMASS]','{:.2f}'.format(tz))
-			
-# # nicer coordinates
-# 			srccoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
-# 			coord = srccoord.to_string('hmsdms',sep=':')
-# 			desig = 'J'+srccoord.to_string('hmsdms',sep='',pad=True).replace('.','').replace(' ','')
-# 			stxt = stxt.replace('[DESIGNATION]',desig)
-# 			if 'fixed' in sci_param['TARGET_TYPE']:
-# 				stxt = stxt.replace('[COORDINATE]',coord)
-# 				stxt = stxt.replace('[TARGET_ALADIN_URL]',\
-# 					'[<a href="https://aladin.cds.unistra.fr/AladinLite/?target={}&fov=0.12&survey=CDS%2FP%2F2MASS%2Fcolor" target="_blank">Aladin</a>]'.format(desig.replace('+','%2B').replace(' ','++')))
-# 				stxt = stxt.replace('[TARGET_SIMBAD_URL]',\
-# 					'[<a href="https://simbad.cds.unistra.fr/simbad/sim-coo?Coord={}&CooFrame=FK5&CooEpoch=2000&CooEqui=2000&CooDefinedFrames=none&Radius=2&Radius.unit=arcmin&submit=submit+query&CoordList=" target="_blank">SIMBAD</a>]'.format(desig.replace('+','%2B').replace(' ','++')))
-# 				stxt = stxt.replace('[SBDB]','')
-# 			else:
-# 				stxt = stxt.replace('[COORDINATE]','{} at MJD {}'.format(coord,str(sci_log.loc[0,'MJD'])))
-# 				stxt = stxt.replace('[TARGET_ALADIN_URL]','')
-# 				stxt = stxt.replace('[TARGET_SIMBAD_URL]','')
-# 				stxt = stxt.replace('[SBDB]','[<a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={}" target="_blank">JPL SBDB</a>]'.format(sci_param['TARGET_NAME'].replace(' ','')))
-# 			stxt = stxt.replace('[STD_SIMBAD_URL]',\
-# 				'[<a href="https://simbad.u-strasbg.fr/simbad/sim-id?Ident={}&NbIdent=1&Radius=2&Radius.unit=arcmin&submit=submit+id" target="_blank">SIMBAD</a>]'.format(sci_param['STD_NAME'].replace('+','%2B').replace(' ','++')))
-# 			stxt = stxt.replace('[DESIGNATION_URL]',desig.replace('+','%2B'))
-# 			stxt = stxt.replace('[UT_START]',str(sci_log.loc[0,'UT_TIME']).split('.')[0])
-# 			stxt = stxt.replace('[UT_END]',str(sci_log.loc[len(sci_log)-1,'UT_TIME']).split('.')[0])
-# #			sci_log['TINT'] = [sci_log.loc['INTEGRATION',i]*sci_log.loc['COADDS',i] for i in range(len(sci_log))]
-# # NOTE: THIS CURRENTLY DOESN'T TAKE INTO ACCOUNT COADDS AS THE COMMAND ABOVE HAD AN ERROR
-# 			stxt = stxt.replace('[INTEGRATION]','{:.1f}'.format(np.nansum(sci_log['INTEGRATION'])))
-
-# # std data from the observing log
-# 		sci_log = obslog[obslog['TARGET_NAME']==sci_param['STD_NAME']]
-# 		sci_log.reset_index(inplace=True)
-# 		if len(sci_log)>0:
-# 			stxt = stxt.replace('[STD_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])))
-# 			stxt = stxt.replace('[STD_TYPE]','({})'.format(str(sci_log.loc[0,'LIT_SPT'])))
-# 			if tz>0: stxt = stxt.replace('[DELTA_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])-tz))
-# 			else: stxt = stxt.replace('[DELTA_AIRMASS]','N/A')
-# 			stdcoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
-# 			sep = stdcoord.separation(srccoord).degree
-# 			stxt = stxt.replace('[DELTA_ANGLE]','{:.2f} deg'.format(sep))
-
-
-
-# DIR = os.path.dirname(os.path.abspath(__file__))
-# CODEDIR = ps.__path__[0]
-
-# MOVING_MAXSEP = 15. # max separation for fixed target in arcsec
-# MOVING_ANGRATE = 15. # max moving rate for fixed target in arcsec/hr
-# MOVING_MINTIME = 0.2 # min time for moving rate for fixed target in arcsec/hr
-# SKIP_ANGSTEP = 3600. # separation in arcsec indicating this is a movement without change in name
-# INSTRUMENT_DATE_SHIFT = Time('2014-07-01').mjd # date spex --> uspex
-# ARC_NAME = 'arc lamp'
-# FLAT_NAME = 'flat lamp'
-# # STANDARD_SET_KEYWORD = 'STD_SET'
-# # TARGET_SET_KEYWORD = 'SCI_SET'
-#OBSERVATION_SET_KEYWORD = 'OBS_SET' 
-# BACKUP_INSTRUMENT_DATA_URL = 'https://drive.google.com/drive/folders/1hxWS9a4G41qh9d_tk_eAx2aOmJrKvPe6?usp=sharing'
-# BACKUP_REDUCTION_DATA_URL = 'https://drive.google.com/drive/folders/1fK345gOCKHtffluiFjPLUuRYbS7tK_yl?usp=sharing'
-
-# modes to ignore
-# # IGNORE_MODES = ['LongSO','LowRes60','ShortSO']
-# # IGNORE_SLITS = ['0.3x60','0.5x60','0.8x60','1.6x60','3.0x60','Mirror']
-
-# # this is the data to extract from header, with options for header keywords depending on when file was written
-# HEADER_DATA={
-# 	'UT_DATE': ['DATE_OBS'],
-# 	'UT_TIME': ['TIME_OBS'],
-# #	'MJD': ['MJD_OBS'],
-# 	'TARGET_NAME': ['OBJECT','TCS_OBJ'],
-# 	'RA': ['RA','TCS_RA'],
-# 	'DEC': ['DEC','TCS_DEC'],
-# 	'HA': ['HA','TCS_HA'],
-# 	'PA': ['POSANGLE'],
-# 	'AIRMASS': ['AIRMASS','TCS_AM'],
-# 	'INTEGRATION': ['ITIME'],
-# 	'COADDS': ['CO_ADDS'],
-# 	'SLIT': ['SLIT'],
-# 	'MODE': ['GRAT'],
-# 	'BEAM': ['BEAM'],
-# 	'PARALLACTIC': ['TCS_PA'],
-# 	'PROGRAM': ['PROG_ID'],
-# 	'OBSERVER': ['OBSERVER'],
-# 	'TARGET_TYPE': ['DATATYPE'],
-# }
-
-# # these are default parameters for generating the log
-# LOG_PARAMETERS = {
-# 	'FILENAME': 'log.csv',
-# 	'COLUMNS' : ['FILE','BEAM','TARGET_NAME','TARGET_TYPE','FIX-MOVE','PS-EX','RA','DEC','SHORTNAME',\
-# 		'UT_DATE','UT_TIME','MJD','AIRMASS','INTEGRATION','COADDS','INSTRUMENT','SLIT','MODE','PROGRAM','OBSERVER',\
-# 		'LIT_SEP','LIT_NAME','LIT_SPT','LIT_BMAG','LIT_VMAG','LIT_JMAG','LIT_HMAG','LIT_KMAG'],
-# #	'SIMBAD': True,
-# 	'HTML_TEMPLATE_FILE' : os.path.join(DIR,'log_template.txt'),
-# 	'BASE_HTML': r'<!DOCTYPE html>\n<html lang="en">\n\n<head>\n<title>SpeX Log</title>\n</head>\n\n<body>\n<h1>SpeX Log</h1>\n\n[TABLE]\n\n</body>\n</html>',	
-# }
-
-# these are default batch reduction parameters applied to all reductions for a given dataset
-
-# EXTRACTION_NODS = ['A-B','A','A-SKY']
-
-# # NEW DRIVER FORMAT
-# # these are required parameters for standard sequences
-# STANDARD_PARAMETERS_REQUIRED = {
-# 	'KEY': 'STD_SET',
-# 	'MODE': 'SXD',
-# 	'SLIT': '0.8x15',
-# 	'FIX-MOVE': 'fixed',
-# 	'PS-EX': 'ps',
-# 	'NOD': 'A-B',
-# 	'NAME': 'target',
-# 	'SPT': 'A0V',
-# 	'BMAG': -99,
-# 	'VMAG': -99.,
-# 	'PREFIX': 'spc',
-# 	'FILES': '1-2',
-# 	'FLAT_FILE': 'flat.fits',
-# 	'WAVECAL_FILE': 'wavecal.fits',
-# 	'OPTIONS': 'None',
-# 	}
-
-# # these are required parameters for target sequences
-# TARGET_PARAMETERS_REQUIRED = {
-# 	'KEY': 'SCI_SET',
-# 	'MODE': 'SXD',
-# 	'SLIT': '0.8x15',
-# 	'FIX-MOVE': 'fixed',
-# 	'PS-EX': 'ps',
-# 	'NOD': 'A-B',
-# 	'NAME': 'target',
-# 	'PREFIX': 'spc',
-# 	'FILES': '1-2',
-# 	'FLAT_FILE': 'flat.fits',
-# 	'WAVECAL_FILE': 'wavecal.fits',
-# 	'STD_NAME': 'standard',
-# 	'STD_SPT': 'standard',
-# 	'STD_FILES': '3-4',
-# #	'DIFF_AIRMASS': 0.0,
-# 	'OPTIONS': 'None',
-# 	}
-
-# # OLD DRIVER FORMAT
-# # these are required parameters for target-calibration sequences
-# # kept for backwards capability
-# OBSERVATION_PARAMETERS_REQUIRED = {
-# 	'KEY': 'OBS_SET',
-# 	'MODE': 'SXD',
-# 	'TARGET_TYPE': 'fixed-ps',
-# 	'TARGET_REDUCTION_MODE': 'A-B',
-# 	'TARGET_NAME': 'target',
-# 	'TARGET_PREFIX': 'spc',
-# 	'TARGET_FILES': '1-2',
-# 	'TARGET_FLAT_FILE': 'flat.fits',
-# 	'TARGET_WAVECAL_FILE': 'wavecal.fits',
-# 	'STD_REDUCTION_MODE': 'A-B',
-# 	'STD_NAME': 'standard',
-# 	'STD_SPT': '',
-# 	'STD_B': -99,
-# 	'STD_V': -99.,
-# 	'STD_PREFIX': 'spc',
-# 	'STD_FILES': '1-2',
-# 	'STD_FLAT_FILE': 'flat.fits',
-# 	'STD_WAVECAL_FILE': 'wavecal.fits',
-# 	'OPTIONS': 'None',
-# 	}
-
-# # these are optional parameters applied to individual targets
-# EXTRACTION_PARAMETERS_OPTIONAL = {
-# #	'USE_STORED_SOLUTION': False,
-# 	'INDIVIDUAL': {'alt':['IND','EACH','SINGLE'], 'default':True},
-# 	'IMCOMBINE': {'alt':['COMBINEIMAGE','COMBIMAGE','COMBIM','IMAGECOMBINE','IMCOMB'], 'default':False},
-# 	'ORDERS': {'alt':['ORDER','ORD'], 'default':None},
-# 	'SCALE_ORDER': {'alt':['SCLORDER','SCALE','SORDER','SCLORD'], 'default':None},
-# 	'SCALE_WAVELENGTH_RANGE': {'alt':[], 'default':None},
-# 	'NAPS': {'alt':['NSRC','NSOURCES','NPEAKS'], 'default':2},
-# 	'APERTURE_METHOD': {'alt':[], 'default':'auto'},
-# 	'APERTURE_POSITIONS': {'alt':[], 'default':[3.7,11.2]},
-# 	'APERTURE': {'alt':['APER','AP'], 'default':1.5},
-# 	'PSF_RADIUS': {'alt':['PSF','PSF_WIDTH','WIDTH'], 'default':1.5},
-# 	'BACKGROUND_RADIUS': {'alt':['BACKGROUND','BACK'], 'default':2.5},
-# 	'BACKGROUND_WIDTH': {'alt':[], 'default':4.},
-# 	'SCALE_RANGE': {'alt':[], 'default':[1.0,1.5]},
-# 	'SKY': {'alt':[], 'default':None},
-# }
-
-
-
-
-# columns to grab from SIMBAD - note these are out of date
-# SIMBAD_COLS = {
-# 	'SIMBAD_SEP': 'angDist',
-# 	'SIMBAD_NAME': 'main_id',
-# 	'SIMBAD_TYPE': 'sp_type',
-# 	'SIMBAD_BMAG': 'Bmag',
-# 	'SIMBAD_VMAG': 'Vmag',
-# 	'SIMBAD_GMAG': 'Gmag',
-# 	'SIMBAD_JMAG': 'Jmag',
-# 	'SIMBAD_HMAG': 'Hmag',
-# 	'SIMBAD_KMAG': 'Kmag',
-# }
-
-# SIMBAD COLS - first value is the votable name, second value is the returned name
-# SIMBAD_COLS = {
-# #	'SIMBAD_SEP': ['angDist','SEP'], # not returned by SIMBAD; added in later
-# 	'LIT_NAME': ['main_id','MAIN_ID'],
-# 	'LIT_SPT': ['sp_type','SP_TYPE'],
-# #	'SIMBAD_CLASS': ['otype','OTYPE'],
-# 	'LIT_BMAG': ['B','FLUX_B'],
-# 	'LIT_VMAG': ['V','FLUX_V'],
-# #	'LIT_GMAG': ['G','FLUX_G'],
-# 	'LIT_JMAG': ['J','FLUX_J'],
-# 	'LIT_HMAG': ['H','FLUX_H'],
-# 	'LIT_KMAG': ['K','FLUX_K'],
-# 	# 'NAME': ['main_id','MAIN_ID'],
-# 	# 'TYPE': ['sptype','SP_TYPE'],
-# 	# 'CLASS': ['otype','OTYPE'],
-# 	# 'BMAG': ['fluxdata(B)','FLUX_B'],
-# 	# 'VMAG': ['fluxdata(V)','FLUX_V'],
-# 	# 'GMAG': ['fluxdata(G)','FLUX_G'],
-# 	# 'JMAG': ['fluxdata(J)','FLUX_J'],
-# 	# 'HMAG': ['fluxdata(H)','FLUX_H'],
-# 	# 'KMAG': ['fluxdata(K)','FLUX_K'],
-# }
-
-# # All-sky Compiled Catalog v3 from Karchenko 2001
-# STANDARD_ACC_FILE = os.path.join(DIR,'../data','acc.csv')
-# ACC_COLS = {
-# 	'LIT_SEP': 'SEPARATION',
-# 	'LIT_NAME': 'NAME',
-# 	'LIT_SPT': 'SPT',
-# 	'LIT_BMAG': 'BMAG',
-# 	'LIT_VMAG': 'VMAG',
-# 	'LIT_JMAG': 'JMAG',
-# 	'LIT_HMAG': 'HMAG',
-# 	'LIT_KMAG': 'KMAG',
-# }
-# what to exclude when searching for standard information
-# SIMBAD_EXCLUDE = ['Planet','Galaxy','QSO','Cluster*','Association','Stream','MouvGroup','GlobCluster','OpenCluster','BrightestCG','RadioG','LowSurfBrghtG','BlueCompactG','StarburstG','StarburstG','EmissionG','AGN','Seyfert','Seyfert1','Seyfert2','LINER','InteractingG','PairG','GroupG','Compact_Gr_G','ClG','protoClG','SuperClG','Void','Transient','HI','Maser','gammaBurst','PartofG','Unknown','Region','**']
-# SIMBAD_RADIUS = 30*u.arcsecond
-
-# # legacy download constants
-# LEGACY_FOLDER = 'irtfdata.ifa.hawaii.edu'
-# IRSA_FOLDER = 'IRTF'
-# IRSA_PREFIX = 'sbd.'
-# REDUCTION_FOLDERS = ['data','cals','proc','qa']
-# DEFAULT_TARGET_NAMES = ['','Object_Observed']
-# OBSERVER_SCHEDULE_FILE = os.path.join(DIR,'observer_schedule.csv')
-#TYCHO_FILE = os.path.join(DIR,'tycho.csv')
-
-# BATCH_PARAMETERS = {
-# 	'INSTRUMENT': 'spex',
-# 	'DATA_FOLDER': '',
-# 	'CALS_FOLDER': '',
-# 	'PROC_FOLDER': '',
-# 	'QA_FOLDER': '',
-# 	'QA_IMAGE_FOLDER': 'images',
-# 	'QA_SPECTRA_FOLDER': 'spectra',
-# 	'FLAT_FILE_PREFIX': 'flat',
-# 	'ARC_FILE_PREFIX': 'arc',
-# 	'SCIENCE_FILE_PREFIX': 'spc',
-# 	'SPECTRA_FILE_PREFIX': 'spectra',
-# 	'COMBINED_IMAGE_FILE_PREFIX': 'combim',
-# 	'COMBINED_SPECTRA_FILE_PREFIX': 'combspec',
-# 	'COMBINED_SPECTRA_IMAGE_FILE_PREFIX': 'spectra-combim',
-# 	'TELLURIC_FILE_PREFIX': 'telluric',
-# 	'CALIBRATED_FILE_PREFIX': 'calspec',
-# 	'CALIBRATED_FILE_SUFFIX': 'comb',
-# 	'MERGED-ORDERS_FILE_PREFIX': 'merged-orders',
-# 	'MERGED-ORDERS_FILE_SUFFIX': 'merged-orders',
-# 	'PROGRAM': '',
-# 	'OBSERVER': '',
-# 	# 'qa_write': True,
-# 	# 'qa_show': False, 
-# 	'PLOT_TYPE': '.png', 
-# 	'CALIBRATIONS': True,
-# 	'EXTRACT': True,
-# 	'COMBINE': True,
-# 	'FLUXTELL': True,
-# #	'REREDUCE': False,
-# 	'MERGE': True,
-# 	'RENAME': True,
-# 	'OVERWRITE': False,
-# }
-
-
-
-# # individual calibrated files
-# # have to do a little reorg on files here
-# 			indexinfo = {'nint': setup.state['nint'], 'prefix': driver['CALIBRATED_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
-# # in qa folder ==> move to image folder
-# 			files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			files = list(filter(lambda x: os.path.exists(x),files))
-# 			if len(files)>0:
-# 			# if len(files)==0:
-# 			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			# 	files = list(filter(lambda x: os.path.exists(x),files))
-# #			print(files)
-# # 			if len(files)>0:
-# # 				for f in files: shutil.move(f,f.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-# # # in proc folder ==> move to image folder
-# # 			files = make_full_path(qa_parameters['PROC_FOLDER'],sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# # 			files = list(filter(lambda x: os.path.exists(x),files))
-# # 			if len(files)>0:
-# # 				for f in files: shutil.move(f,f.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-# # # plot everything in image folder
-# # 			files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# # 			files = list(filter(lambda x: os.path.exists(x),files))
-# 			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			# 	files = list(filter(lambda x: os.path.exists(x),files))
-# 			# if len(files)==0:
-# 			# 	files = make_full_path(os.path.join(qa_parameters['PROC_FOLDER']),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			# 	files = list(filter(lambda x: os.path.exists(x),files))
-# 			# 	if len(files)>0:
-# 			# 		for f in files: shutil.move(f,f.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-# 			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			# 	files = list(filter(lambda x: os.path.exists(x),files))
-# 				files.sort()
-# 				ptxt0 = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-# 				for i,f in enumerate(files):
-# 					ptxt = ''
-# 					if i>0 and np.mod(i,qa_parameters['NIMAGES'])==0: ptxt=' </tr>\n <tr> \n'
-# 					ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(f))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-# 					fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-# 					if os.path.exists(fitsfile)==True:
-# 						fitsfile = os.path.basename(fitsfile)
-# 						ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-# 					else: ptxt=ptxt.replace('[FITS]','')
-# 					csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-# 					if os.path.exists(csvfile)==True:
-# 						csvfile = os.path.basename(csvfile)
-# 						ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-# 					else: ptxt=ptxt.replace('[CSV]','')
-# 					ptxt0+=ptxt
-# 				ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-# 				stxt = stxt.replace('[{}_CALIBRATED_FILES]'.format(x),ptxt0)
-# 			else: stxt = stxt.replace('[{}_CALIBRATED_FILES]'.format(x),'')
-
-
-
-# 	output_text+=index_bottom
-# 	outfile = os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])
-# 	try: 
-# 		with open(outfile,'w') as f: f.write(output_text)
-# 	except: raise ValueError('Unable to write QA page to {}; check path and permissions'.format(outfile))
-
-# # move all the image files into image folder
-# 	if image_folder != '':
-# 		imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'*{}'.format(qa_parameters['PLOT_TYPE'])))
-# 		for f in imfiles: 
-# #			print('\n',qa_parameters['QA_FOLDER'],image_folder,f,os.path.join(qa_parameters['QA_FOLDER'],image_folder,f))
-# 			shutil.move(f,os.path.join(qa_parameters['QA_FOLDER'],image_folder,os.path.basename(f)))
 

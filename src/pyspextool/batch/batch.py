@@ -8,22 +8,14 @@
 #		--> combine spectral groups --> telluric correction --> merge (SXD/LXD)
 #
 
-
 # NOTE: WORKING DRAFT
 # CHANGES:
-# - driver file to new format: 
-#  x completed writeDriver()
-#  o TODO readDriver()
-#  o create test for old format, transformer to new
-#  x improve readability - non-tab white spacing based on column date widths (pipe output?)
 # - process folder improvements
 #  o improve checks on file numbers (odd/even, start and end repeats)
 #  o improve FIX-MOVE check to include standard types
 # - batch reduction order
 #  o do pairwise subtraction and spatial profile first, output to QA
 #  o insert check feasibility of extraction (Vivian) - auto ok, A-SKY, requires fixed, requires imcombine, not possible
-#  o complete all standards first (already in place?)
-#  o rolling output to QA
 # - other tasks
 #  o finish docstrings
 
@@ -70,7 +62,7 @@ from pyspextool.io.read_spectra_fits import read_spectra_fits
 from pyspextool.utils.arrays import numberList
 from pyspextool.io.simbad_mirrors import simbad_available
 
-VERSION = '2026 Nov 27'
+VERSION = '2026 Nov 28'
 
 ERROR_CHECKING = True
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -83,9 +75,6 @@ SKIP_ANGSTEP = 3600. # separation in arcsec indicating this is a movement withou
 INSTRUMENT_DATE_SHIFT = Time('2014-07-01').mjd # date spex --> uspex
 ARC_NAME = 'arc lamp'
 FLAT_NAME = 'flat lamp'
-# STANDARD_SET_KEYWORD = 'STD_SET'
-# TARGET_SET_KEYWORD = 'SCI_SET'
-#OBSERVATION_SET_KEYWORD = 'OBS_SET' 
 DRIVER_DEFAULT_FILENAME = 'driver.txt'
 BACKUP_INSTRUMENT_DATA_URL = 'https://drive.google.com/drive/folders/1hxWS9a4G41qh9d_tk_eAx2aOmJrKvPe6?usp=sharing'
 BACKUP_REDUCTION_DATA_URL = 'https://drive.google.com/drive/folders/1fK345gOCKHtffluiFjPLUuRYbS7tK_yl?usp=sharing'
@@ -122,8 +111,7 @@ LOG_PARAMETERS = {
 	'COLUMNS' : ['FILE','BEAM','TARGET_NAME','TARGET_TYPE','FIX-MOVE','PS-EX','RA','DEC','SHORTNAME',\
 		'UT_DATE','UT_TIME','MJD','AIRMASS','INTEGRATION','COADDS','INSTRUMENT','SLIT','MODE','PROGRAM','OBSERVER',\
 		'LIT_SEP','LIT_NAME','LIT_SPT','LIT_BMAG','LIT_VMAG','LIT_JMAG','LIT_HMAG','LIT_KMAG'],
-#	'SIMBAD': True,
-	'HTML_TEMPLATE_FILE' : os.path.join(DIR,'log_template.txt'),
+	'HTML_TEMPLATE_FILE' : os.path.join(DIR,'log_template.html'),
 	'BASE_HTML': r'<!DOCTYPE html>\n<html lang="en">\n\n<head>\n<title>SpeX Log</title>\n</head>\n\n<body>\n<h1>SpeX Log</h1>\n\n[TABLE]\n\n</body>\n</html>',	
 }
 
@@ -150,15 +138,12 @@ BATCH_PARAMETERS = {
 	'MERGED-ORDERS_FILE_SUFFIX': 'merged-orders',
 	'PROGRAM': '',
 	'OBSERVER': '',
-	# 'qa_write': True,
-	# 'qa_show': False, 
 	'PLOT_TYPE': '.png', 
 	'CALIBRATIONS': True,
 	'PROFILE-CHECK': True,
 	'EXTRACT': True,
 	'COMBINE': True,
 	'FLUXTELL': True,
-#	'REREDUCE': False,
 	'MERGE': True,
 	'RENAME': True,
 	'PAUSE': False,
@@ -203,7 +188,6 @@ TARGET_PARAMETERS_REQUIRED = {
 	'STD_NAME': 'standard',
 	'STD_SPT': 'standard',
 	'STD_FILES': '3-4',
-#	'DIFF_AIRMASS': 0.0,
 	'OPTIONS': 'None',
 	}
 
@@ -269,18 +253,6 @@ QA_PARAMETERS = {
 	'HTML_TABLE_TAIL': ' </tr>\n</table>\n',
 }
 
-# columns to grab from SIMBAD - note these are out of date
-# SIMBAD_COLS = {
-# 	'SIMBAD_SEP': 'angDist',
-# 	'SIMBAD_NAME': 'main_id',
-# 	'SIMBAD_TYPE': 'sp_type',
-# 	'SIMBAD_BMAG': 'Bmag',
-# 	'SIMBAD_VMAG': 'Vmag',
-# 	'SIMBAD_GMAG': 'Gmag',
-# 	'SIMBAD_JMAG': 'Jmag',
-# 	'SIMBAD_HMAG': 'Hmag',
-# 	'SIMBAD_KMAG': 'Kmag',
-# }
 
 # SIMBAD COLS - first value is the votable name, second value is the returned name
 SIMBAD_COLS = {
@@ -3440,227 +3412,3 @@ if __name__ == '__main__':
 		batchReduce(par)
 		logger.info('\nReduction complete: processed files are in {}'.format(sys.argv[3]))
 
-
-
-
-
-# 	bkeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x,list(parameters.keys())))
-# 	scikeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x,list(parameters.keys())))
-# 	if len(scikeys)==0: 
-# 		if parameters['VERBOSE']==True: logger.warning('No science files to reduce')
-# 		return
-
-# ### EXTRACTION ###
-# 	if parameters['EXTRACT']==True:
-# 		for k in scikeys:
-# 			spar = parameters[k]
-# 			for kk in bkeys:
-# 				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
-
-# ### DO FLUX STANDARDS FIRST ####
-# 			naps = spar['STD_NAPS']
-# 			if spar['STD_REDUCTION_MODE'] not in ['A-B']: naps = 1
-# 			if spar['STD_APERTURE_METHOD']=='auto':
-# 				aperture_find = [spar['STD_APERTURE_METHOD'],naps]
-# 			else:
-# 				aperture_find = [spar['STD_APERTURE_METHOD'],spar['STD_APERTURE_POSITIONS']]
-
-# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-# 			fnums = extract_filestring(spar['STD_FILES'],'index')
-# 			nim = 2
-# 			if spar['STD_REDUCTION_MODE'] in ['A']: nim = 1
-
-
-
-# # loop through each pair of images
-# 			nloop = int(len(fnums)/nim)
-# 			for loop in range(nloop):
-# 				files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
-
-# # check if first file of pair is present - skip if not overwriting
-# 				if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
-# 					if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
-# 				else:
-# 					fnum = '{}'.format(fnums[loop*nim])
-# 					if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
-# 					if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
-
-# # now do the full extract
-# 					ps.extract.extract(spar['STD_REDUCTION_MODE'],
-# 						[spar['STD_PREFIX'],fnum], # do just a pair
-# #						[spar['STD_PREFIX'],spar['STD_FILES']], # do all pairs
-# 						spar['STD_FLAT_FILE'],
-# 						spar['STD_WAVECAL_FILE'],
-# 						aperture_find,
-# 						spar['STD_APERTURE'],
-# 						linearity_correction=True, # default, may not to make variable
-# 						output_prefix=spar['SPECTRA_FILE_PREFIX'],
-# 						write_rectified_orders=False, # default, may not to make variable
-# 						aperture_signs=None, # default, may not to make variable
-# 						include_orders=spar['STD_ORDERS'],
-# 						bg_annulus=[spar['STD_BACKGROUND_RADIUS'],spar['STD_BACKGROUND_WIDTH']],
-# 						fix_badpixels=False, # default, may not to make variable
-# 						psf_radius=spar['STD_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-# 						detector_info={'correct_bias':True},
-# 						flat_field=True, # default, may not to make variable
-# 						verbose=parameters['VERBOSE'],
-# 						)
-
-
-
-# ### DO SCIENCE TARGETS NEXT ####
-# 		for k in scikeys:
-# 			spar = parameters[k]
-# 			for kk in bkeys:
-# 				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
-
-# 			naps = spar['TARGET_NAPS']
-# 			if spar['TARGET_REDUCTION_MODE'].upper() not in ['A-B']: naps = 1
-# 			if spar['TARGET_REDUCTION_MODE'].upper() in ['A-SKY']: spar['TARGET_REDUCTION_MODE'] = 'A-B'
-# 			if spar['TARGET_APERTURE_METHOD']=='auto':
-# 				aperture_find = [spar['TARGET_APERTURE_METHOD'],naps]
-# 			else:
-# 				aperture_find = [spar['TARGET_APERTURE_METHOD'],spar['TARGET_APERTURE_POSITIONS']]
-
-# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-# 			fnums = extract_filestring(spar['TARGET_FILES'],'index')
-# 			nim = 2
-# 			if spar['TARGET_REDUCTION_MODE'].upper() in ['A']: nim = 1
-
-# # combine images first if called for
-# 			if spar['IMCOMBINE']==True:
-# 				tmp = re.split('[,-]',spar['TARGET_FILES'])
-# 				fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-# 				outfile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
-# 				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
-# 					if parameters['VERBOSE']==True: logger.info(' Combined image {}.fits already created (use --overwrite option to recreate)'.format(outfile))
-# 				else:
-# 					ps.extract.combine_images(
-# 						[spar['TARGET_PREFIX'],spar['TARGET_FILES']],
-# 						output_fileroot=outfile,
-# 						beam_mode='A-B',
-# 						flatfield=False,
-# 						flatfield_filename=spar['STD_FLAT_FILE'],
-# 						verbose=parameters['VERBOSE'],
-# 					)
-
-# # extract combined images
-# 				infile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
-# 				outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
-# 				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
-# 					if parameters['VERBOSE']==True: logger.info(' Extracted spectrum {}.fits already created (use --overwrite option to reextract)'.format(outfile))
-# 				else:
-# 					ps.extract.extract(
-# 						'A',
-# 						'{}.fits'.format(infile),
-# 						spar['TARGET_FLAT_FILE'],
-# 						spar['TARGET_WAVECAL_FILE'],
-# 						aperture_find,
-# 						spar['TARGET_APERTURE'],
-# 						load_directory='proc',
-# 						linearity_correction=True, # default, may not to make variable
-# 						output_filenames=[outfile],
-# #						output_prefix=spar['SPECTRA_FILE_PREFIX'],
-# 						write_rectified_orders=True, # default, may not to make variable
-# 						aperture_signs=None, # default, may not to make variable
-# 						include_orders=spar['TARGET_ORDERS'],
-# 						bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
-# 						fix_badpixels=False, # default, may not to make variable
-# 						psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-# 						detector_info={'correct_bias':True},
-# 						flat_field=True, # default, may not to make variable
-# 						qa_write=True, # default, may not to make variable
-# 						verbose=parameters['VERBOSE'],
-# 					) 
-
-# 			else:
-# # loop through each pair of images
-# 				nloop = int(len(fnums)/nim)
-# 				for loop in range(nloop):
-# 					files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
-# # check if first file of pair is present - skip if not overwriting
-# 					if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
-# 						if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
-# 					else:
-# 						fnum = '{}'.format(fnums[loop*nim])
-# 						if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
-# 						if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
-
-# # if doing qa check - first do subtraction and aperture trace only
-# 						if parameters['QA_CONTINUOUS']==True:
-# 							ps.extract.extract(
-# 								spar['TARGET_REDUCTION_MODE'],
-# 								[spar['TARGET_PREFIX'],fnum], # do just a pair
-# 								spar['TARGET_FLAT_FILE'],
-# 								spar['TARGET_WAVECAL_FILE'],
-# 								aperture_find,
-# 								spar['TARGET_APERTURE'],
-# 								linearity_correction=True, # default, may not to make variable
-# 								detector_info={'correct_bias':True},
-# 								flat_field=True, # default, may not to make variable
-# 								noextract=True,
-# 								verbose=parameters['VERBOSE'],
-# 								)						
-# 							qa.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
-
-# # now do the full extract
-
-# 						ps.extract.extract(
-# 							spar['TARGET_REDUCTION_MODE'],
-# 							[spar['TARGET_PREFIX'],fnum], # do just a pair
-# 							spar['TARGET_FLAT_FILE'],
-# 							spar['TARGET_WAVECAL_FILE'],
-# 							aperture_find,
-# 							spar['TARGET_APERTURE'],
-# 							linearity_correction=True, # default, may not to make variable
-# 							output_prefix=spar['SPECTRA_FILE_PREFIX'],
-# 							write_rectified_orders=False, # default, may not to make variable
-# 							aperture_signs=None, # default, may not to make variable
-# 							include_orders=spar['TARGET_ORDERS'],
-# 							bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
-# 							fix_badpixels=False, # default, may not to make variable
-# 							psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-# 							detector_info={'correct_bias':True},
-# 							flat_field=True, # default, may not to make variable
-# 							verbose=parameters['VERBOSE'],
-# 							)				
-
-
-
-
-### FLUX CAL ###
-
-# # fix for distributed file list
-# 			tmp = re.split('[,-]',spar['STD_FILES'])
-# 			fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-# 			outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
-
-# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-# 			fnums =  extract_filestring(spar['STD_FILES'],'index')
-# 			fnumstr = ''
-# # check that all input files are present - skip any they are missing with a warning
-# 			for nnn in fnums:
-# 				file = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-# 				if os.path.exists(file)==True: 
-# 					fnumstr+='{},'.format(int(nnn))
-# 				else: logger.warning(' Could not find file {}, not including in combine'.format(os.path.basename(file)))
-# # no files - skip
-# 			if fnumstr=='': 
-# 				if parameters['VERBOSE']==True: logger.info(' No files available to combine; skipping {}'.format(fsuf))
-
-# # check if combined file is present - skip if not overwriting
-# 			elif os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile+'.fits'))==True and parameters['OVERWRITE']==False:
-# 				if parameters['VERBOSE']==True: logger.info(' {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
-# # combine
-# 			else:		
-# 				fnumstr=fnumstr[:-1]
-# 				ps.combine.combine(
-# 					[spar['SPECTRA_FILE_PREFIX'],fnumstr],
-# 					outfile,
-# #					correct_spectral_shape=False,
-# 					scale_spectra=True,
-# 					scale_order=spar['STD_SCALE_ORDER'],
-# 					scale_wavelengthrange=spar['STD_SCALE_WAVELENGTH_RANGE'],
-# 					qa_write=True,
-# 					verbose=parameters['VERBOSE'],
-# 				)
