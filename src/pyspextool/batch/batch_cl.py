@@ -98,6 +98,8 @@ class runBatch():
 			required=False, help='set to just generate QA page')
 		parser.add_argument('--no-qa', action='store_true',default=False,
 			required=False, help='set to skip QA page making (happens by default)')
+		parser.add_argument('--reset-qa', action='store_true',default=False,
+			required=False, help='set to remake the QA page from scratch (deletes current index.html)')
 		# parser.add_argument('--base', action='store_true',default=False,
 		# 	required=False, help='set to establish a base folder with data, proc and cals folder within (cals and proc are created if they do not exist)')
 		parser.add_argument('--qaplot-off', action='store_false',default=True,
@@ -125,6 +127,9 @@ class runBatch():
 # give version number (only)
 		if args['quiet']==False: logger.info('\npyspextool batch reduction code version {}\n'.format(VERSION))
 		if args['version']==True: return
+
+# some defaults
+		if args['reset_qa']==True: args['only_qa'] = True
 
 # test
 		if args['test']==True: 
@@ -337,6 +342,7 @@ class runBatch():
 
 		if os.path.exists(driver_file)==True and os.path.exists(log_file)==True: 
 # run twice if QA page is not yet made
+			if args['reset_qa']==True and os.path.exists(os.path.join(folders[3],qa.QA_PARAMETERS['FILENAME']))==True: os.remove(os.path.join(folders[3],qa.QA_PARAMETERS['FILENAME']))
 			if os.path.exists(os.path.join(folders[3],qa.QA_PARAMETERS['FILENAME']))==False: qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
 			qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
 			logger.info('\n\n QA page created, please review\n\n')

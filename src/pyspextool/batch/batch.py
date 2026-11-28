@@ -2576,7 +2576,7 @@ def batchReduce(
 # fix for distributed file list
 				tmp = re.split('[,-]',spar['FILES'])
 				tsuf = '{}-{}'.format(tmp[0],tmp[-1])
-				name=spar['NAME']
+				name=str(spar['NAME'])
 				for k in [' ','_','/']: name=name.replace(k,'-')
 				for k in [',',':',';','.']: name=name.replace(k,'')
 				date = formatDate(parameters['UT_DATE'])

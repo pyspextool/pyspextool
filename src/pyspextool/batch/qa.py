@@ -56,9 +56,8 @@ SOURCE_PARAMETERS = {
 	'SLIT': '',
 	'FIX-MOVE': 'fixed',
 	'PS-EX': 'ps',
-	}
-
-
+}
+ALADIN_URL = 'aladin.cds.unistra.fr/AladinLite'
 
 #############################
 ##### QUALITY ASSURANCE #####
@@ -376,7 +375,7 @@ def makeQApage(
 				if 'fixed' in driver['TARGETS']['FIX-MOVE'][fcntr]:
 					stxt = stxt.replace('[TARGET_COORDINATE]',coord)
 					stxt = stxt.replace('[TARGET_ALADIN_URL]',\
-						'[<a href="https://aladin.cds.unistra.fr/AladinLite/?target={}&fov=0.12&survey=CDS%2FP%2F2MASS%2Fcolor" target="_blank">Aladin</a>]'.format(desig.replace('+','%2B').replace(' ','++')))
+						'[<a href="https://{}/?ra={}&dec={}&fov=0.12&hips=https%3A%2F%2Fskies.esac.esa.int%2F2MASSColor" target="_blank">Aladin</a>]'.format(ALADIN_URL,srccoord.ra.deg,srccoord.dec.deg))
 					stxt = stxt.replace('[TARGET_SIMBAD_URL]',\
 						'[<a href="https://{}/simbad/sim-coo?Coord={}&CooFrame=FK5&CooEpoch=2000&CooEqui=2000&CooDefinedFrames=none&Radius=2&Radius.unit=arcmin&submit=submit+query&CoordList=" target="_blank">SIMBAD</a>]'.format(simbad_url,desig.replace('+','%2B').replace(' ','++')))
 					stxt = stxt.replace('[SBDB]','')
