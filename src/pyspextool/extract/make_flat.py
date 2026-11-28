@@ -150,6 +150,12 @@ def make_flat(
 
     # Create the file names
 
+    print(setup.state['raw_path'])
+    # print(files)
+    # print(setup.state['nint'])
+    # print(setup.state['suffix'])
+    # print(setup.state['input_suffix'])
+
     result = files_to_fullpath(
         setup.state['raw_path'],
         files,

@@ -1,0 +1,94 @@
+<!-- SOURCE TEMPLATE -->
+
+<!--
+<button type="button" class="collapsible">[TARGET_NAME] [MODE]</button>
+<div class="content">
+-->
+
+<h3>[TARGET_NAME] ([TARGET_MODE] mode)</h3>
+
+<!-- CALIBRATED SPECTRUM -->
+
+<h4>Reduced Spectrum and Source Information</h4>
+
+<table>
+ <tr>
+
+  <td align="left">
+[CALIBRATED_FILE]
+  </td>
+    
+  <td align="left">
+   <ul>
+    <li>Source Name: [TARGET_NAME] ([TARGET_FIX-MOVE]) [SBDB]
+    <li>Coordinate: [TARGET_COORDINATE] [TARGET_ALADIN_URL] [TARGET_SIMBAD_URL]
+    <li>Standard: [STANDARD_NAME] ([STANDARD_SPT], B=[STANDARD_BMAG], V=[STANDARD_VMAG]) [STANDARD_SIMBAD_URL]
+    <li>Target Mean Airmass: [TARGET_AIRMASS]
+    <li>Standard Mean Airmass: [STANDARD_AIRMASS]
+    <li>Delta Airmass: [DELTA_AIRMASS]
+    <li>Delta Angle: [DELTA_ANGLE]
+    <li>UT time: [UT_START] to [UT_END]
+    <li>Total Integration: [TARGET_INTEGRATION] sec
+    <li>Mode: [TARGET_MODE]
+    <li>Slit: [TARGET_SLIT]
+    <li>Files: Target [TARGET_FILES], Standard [STANDARD_FILES]
+   </ul>
+  </td>
+ </tr>
+</table>
+
+
+<!-- TRACES & APERTURE PARAMETERS -->
+
+<button type="button" class="collapsible">Traces and Apertures</button>
+<div class="content">
+
+<h4>Target</h4>
+
+[TARGET_TRACE_APERTURE_FILES]
+
+<h4>Calibrator</h4>
+
+[STANDARD_TRACE_APERTURE_FILES]
+
+</div>
+
+<!-- INDIVIDUAL SOURCE SPECTRA -->
+
+<button type="button" class="collapsible">Target Spectra</button>
+<div class="content">
+
+<h4>Individual Extracted Spectra</h4>
+
+[TARGET_SPECTRA_FILES]
+
+<h4>Combined & Calibrated Spectra</h4>
+
+[TARGET_COMBINED_FILES]
+
+</div>
+
+
+<!-- INDIVIDUAL STANDARD SPECTRA -->
+
+<button type="button" class="collapsible">Calibrator Spectra</button>
+<div class="content">
+
+<h4>Individual Extracted Spectra</h4>
+
+[STANDARD_SPECTRA_FILES]
+
+<h4>Telluric Correction Files</h4>
+
+[STANDARD_TELLURIC_FILES]
+
+</div>
+
+
+
+
+<!--
+</div>
+-->
+<hr>
+

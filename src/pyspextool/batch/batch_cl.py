@@ -12,8 +12,9 @@ import copy
 import os
 import pandas
 import sys
-from pyspextool.batch import batch
+from pyspextool.batch import batch, qa
 import logging
+logger = logging.getLogger(__name__)
 
 LOG_FILE_PREFIX_DEFAULT = 'log'
 DRIVER_FILE_PREFIX_DEFAULT = 'driver'
@@ -55,39 +56,47 @@ class runBatch():
 		parser.add_argument('--rebuild-driver', action='store_true',default=False,
 			required=False, help='set to rebuild the driver file from the log')
 		parser.add_argument('--only-cals', action='store_true',default=False,
-			required=False, help='set to just process calibration files (skip log or driver generation, specrta reduction)')
+			required=False, help='set to just process calibration files (skip log or driver generation, spectraa reduction)')
 		parser.add_argument('--no-cals', action='store_true',default=False,
-			required=False, help='set to skip calibration file creation')
+			required=False, help='set to skip calibration file creation (happens by default')
+		parser.add_argument('--only-profile', action='store_true',default=False,
+			required=False, help='set to just extract the profiles (skip skip log or driver generation, extraction, flux/telluric calibration, stitching)')
+		parser.add_argument('--no-profile', action='store_true',default=False,
+			required=False, help='set to skip profile check (happens by default)')
 		parser.add_argument('--only-extract', action='store_true',default=False,
 			required=False, help='set to just reduce spectra (skip log or driver generation, combining, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-extract', action='store_true',default=False,
-			required=False, help='set to skip spectral extraction')
+			required=False, help='set to skip spectral extraction (happens by default)')
 		parser.add_argument('--re-extract', action='store_true',default=False,
 			required=False, help='set to re-extract spectra (skip log, driver, and calibration generation), overwriting prior extractions)')
 		parser.add_argument('--only-combine', action='store_true',default=False,
 			required=False, help='set to just combined reduced spectra (skip log or driver generation, extraction, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-combine', action='store_true',default=False,
-			required=False, help='set to skip spectral file combination')
+			required=False, help='set to skip spectral file combination (happens by default)')
 		parser.add_argument('--re-combine', action='store_true',default=False,
 			required=False, help='set to recombine individual files (skip extraction) overwriting prior combined spectra')
 		parser.add_argument('--only-fluxtell', action='store_true',default=False,
 			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
 		parser.add_argument('--no-fluxtell', action='store_true',default=False,
-			required=False, help='set to skip flux and telluric correction')
+			required=False, help='set to skip flux and telluric calibration (happens by default)')
+		parser.add_argument('--only-calibrate', action='store_true',default=False,
+			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
+		parser.add_argument('--no-calibrate', action='store_true',default=False,
+			required=False, help='set to skip flux and telluric calibration (happens by default)')
 		parser.add_argument('--re-calibrate', action='store_true',default=False,
 			required=False, help='set to recalibrate, stitch, and rename (skip extraction and combining), overwriting prior calibrated spectra')
 		parser.add_argument('--only-stitch', action='store_true',default=False,
 			required=False, help='set to just apply stitch orders (skip log or driver generation, extraction, combining, flux/telluric calibration, renaming)')
 		parser.add_argument('--no-stitch', action='store_true',default=False,
-			required=False, help='set to skip order stitching')
+			required=False, help='set to skip order stitching (happens by default)')
 		parser.add_argument('--only-rename', action='store_true',default=False,
 			required=False, help='set to just rename final calibrated files (skip log or driver generation, extraction, combining, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-rename', action='store_true',default=False,
-			required=False, help='set to skip file renaming')
+			required=False, help='set to skip file renaming (happens by default)')
 		parser.add_argument('--only-qa', action='store_true',default=False,
 			required=False, help='set to just generate QA page')
 		parser.add_argument('--no-qa', action='store_true',default=False,
-			required=False, help='set to skip QA page making')
+			required=False, help='set to skip QA page making (happens by default)')
 		# parser.add_argument('--base', action='store_true',default=False,
 		# 	required=False, help='set to establish a base folder with data, proc and cals folder within (cals and proc are created if they do not exist)')
 		parser.add_argument('--qaplot-off', action='store_false',default=True,
@@ -113,7 +122,7 @@ class runBatch():
 		# raise()
 
 # give version number (only)
-		if args['quiet']==False: logging.info('\npyspextool batch reduction code version {}\n'.format(VERSION))
+		if args['quiet']==False: logger.info('\npyspextool batch reduction code version {}\n'.format(VERSION))
 		if args['version']==True: return
 
 # test
@@ -137,13 +146,13 @@ class runBatch():
 # organize legacy data?
 		if args['organize']==True or args['organize_legacy']==True:
 			batch.organizeLegacy(base_folder,verbose=(not args['quiet']),overwrite=args['overwrite'],makecopy=True)
-			if args['quiet']==False: logging.info('\n\nFinished IRTF Legacy archive file organization\n\n')
+			if args['quiet']==False: logger.info('\n\nFinished IRTF Legacy archive file organization\n\n')
 			return
 
 # organize irsa data?
 		if args['organize_irsa']==True:
 			batch.organizeIRSA(base_folder,verbose=(not args['quiet']),overwrite=args['overwrite'],makecopy=True)
-			if args['quiet']==False: logging.info('\n\nFinished IRTF IRSA archive file organization\n\n')
+			if args['quiet']==False: logger.info('\n\nFinished IRTF IRSA archive file organization\n\n')
 			return
 
 # two inputs - assume to be data folder and base folder 
@@ -160,7 +169,7 @@ class runBatch():
 #			folders[i] = os.path.abspath(folders[i])
 			if os.path.exists(folders[i])==False and args['only_qa']==False:
 				os.mkdir(folders[i])
-				if args['quiet']==False: logging.info('\nCreated {} folder {}'.format(nm,folders[i]))
+				if args['quiet']==False: logger.info('\nCreated {} folder {}'.format(nm,folders[i]))
 
 # create inner qa folders 
 		if os.path.exists(folders[-1]):
@@ -182,18 +191,18 @@ class runBatch():
 		else: log_file_prefix = log_file_prefix[0]
 		log_file = os.path.join(folders[3],log_file_prefix+'.csv')
 		if os.path.exists(log_file)==True and os.path.exists(log_file.replace('.csv','.html'))==True and args['overwrite']==False and args['rebuild_log']==False:
-			logging.info('\nWARNING: log file {} already exists; use --overwrite if you want to overwrite or --rebuild-log to rebuild'.format(log_file))
+			logger.info('\nWARNING: log file {} already exists; use --overwrite if you want to overwrite or --rebuild-log to rebuild'.format(log_file))
 		else:
 			if args['only_driver']==False and args['only_extract']==False and args['only_fluxtell']==False and args['only_qa']==False:
 				dp = batch.processFolder(folders[0])
 				if os.path.exists(log_file) and args['overwrite']==False and args['rebuild_log']==False:
-						logging.info('\nWARNING: log file {} already exists so not saving; use --overwrite to overwrite'.format(log_file))
+						logger.info('\nWARNING: log file {} already exists so not saving; use --overwrite to overwrite'.format(log_file))
 				else:
 					batch.writeLog(dp,log_file=log_file)
 					batch.log_to_html(log_file)
 				# for x in ['.csv','.html']:
 				# 	if os.path.exists(log_file_prefix+x) and args['overwrite']==False and args['rebuild_log']==False:
-				# 		logging.info('\nWARNING: {} log file {} already exists so not saving; use --overwrite to overwrite'.format(x,log_file_prefix+x))
+				# 		logger.info('\nWARNING: {} log file {} already exists so not saving; use --overwrite to overwrite'.format(x,log_file_prefix+x))
 				# 	else:
 				# 		batch.writeLog(dp,log_file=log_file_prefix+x)
 
@@ -201,7 +210,7 @@ class runBatch():
 				if args['no_pause']==False and args['only_log']==False: txt = input('\n\nCheck the LOG FILES {} and {} and press return when you are ready to proceed, or type CNTL-C to abort...\n\n'.format(log_file_prefix+'.csv',log_file_prefix+'.html'))
 
 		if args['only_log']==True: 
-			logging.info('\n\nLog files {} and {} created.'.format(logfile,log_file.replace('.csv','.html')))
+			logger.info('\n\nLog files {} and {} created.'.format(logfile,log_file.replace('.csv','.html')))
 			return
 
 
@@ -210,15 +219,15 @@ class runBatch():
 		else: driver_file = driver_file[0]
 		driver_file = os.path.join(folders[2],driver_file)
 		if os.path.exists(driver_file)==True and args['overwrite']==False and args['rebuild_driver']==False:
-			logging.info('\nWARNING: driver file {} already exists so not saving; use --overwrite to overwrite or --rebuild-driver to rebuild'.format(driver_file))
+			logger.info('\nWARNING: driver file {} already exists so not saving; use --overwrite to overwrite or --rebuild-driver to rebuild'.format(driver_file))
 		else:
 			if args['only_extract']==False and args['only_fluxtell']==False and args['only_qa']==False:
-				if os.path.exists(log_file_prefix+'.csv')==True:
-					dp = pandas.read_csv(log_file_prefix+'.csv')
+				if os.path.exists(log_file)==True:
+					dp = pandas.read_csv(log_file)
 				else:
 					dp = batch.processFolder(folders[0])
-					logging.info('\nWARNING: could not find log file {}, this may be a problem later'.format(log_file_prefix+'.csv'))
-				if args['quiet']==False: logging.info('\nGenerating driver file and writing to {}'.format(driver_file))
+					logger.info('\nWARNING: could not find log file {}, this may be a problem later'.format(log_file))
+				if args['quiet']==False: logger.info('\nGenerating driver file and writing to {}'.format(driver_file))
 #				print(driver_file,folders[0])
 				batch.writeDriver(dp,driver_file,data_folder=folders[0],options={'CALS_FOLDER':folders[1],'PROC_FOLDER':folders[2],'QA_FOLDER':folders[3]},verbose=(not args['quiet']),check=True,create_folders=True)
 
@@ -226,7 +235,7 @@ class runBatch():
 				if args['no_pause']==False and args['only_driver']==False: txt = input('\n\nCheck the DRIVER FILE {} and press return when you are ready to proceed, or type CNTL-C to abort...\n\n'.format(driver_file))
 
 		if args['only_driver']==True: 
-			logging.info('\n\nDriver file {} created.'.format(driver_file))
+			logger.info('\n\nDriver file {} created.'.format(driver_file))
 			return
 
 # reduction - only need the driver file for this
@@ -239,69 +248,82 @@ class runBatch():
 			if os.path.exists(driver_file)==False: raise ValueError('Cannot find driver file {}'.format(driver_file)) 
 			par = batch.readDriver(driver_file)
 			par['DRIVER_FILE'] = driver_file
-			par['LOG_FILE'] = log_file_prefix+'.csv'
+			par['LOG_FILE'] = log_file
 
-# stop if there are no science or calibration files
+# stop if there are no science or calibration files - skipping this
 #			print(par)
 #			if 'OBS_SET' not in list(par.keys()):
-			if 'CAL_SETS' not in list(par.keys()) and args['no_cals']==False:
-				logging.info('No calibration sets listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
-				return
-			if 'OBS_SET' not in [x[:7] for x in list(par.keys())] and args['only_cals']==False:
-				logging.info('No science files listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
-				return
+			# if 'CAL_SETS' not in list(par.keys()) and args['no_cals']==False:
+			# 	logger.info('No calibration sets listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
+			# 	return
+			# if 'OBS_SET' not in [x[:7] for x in list(par.keys())] and args['only_cals']==False:
+			# 	logger.info('No science files listed in the driver file {}; recheck this file before proceeding'.format(driver_file))
+			# 	return
 
 # add in additional keywords for specific reduction steps:
+			par['PAUSE'] = False
+			if args['no_pause']==False: par['PAUSE'] = True
 			if args['no_cals']==True: 
 				par['CALIBRATIONS']=False
-				for x in ['EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
 			if args['no_extract']==True: 
 				par['EXTRACT']=False
-				for x in ['CALIBRATIONS','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+			if args['no_profile']==True: 
+				par['PROFILE-CHECK']=False
+				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
 			if args['no_combine']==True: 
 				par['COMBINE']=False
-				for x in ['CALIBRATIONS','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = True
 			if args['no_fluxtell']==True: 
 				par['FLUXTELL']=False
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = True
+			if args['no_calibrate']==True: 
+				par['FLUXTELL']=False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = True
 			if args['no_stitch']==True: 
 				par['STITCH']=False
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = True
 			if args['no_rename']==True: 
 				par['RENAME']=False
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = True
 			if args['only_cals']==True: 
 				par['CALIBRATIONS']=True
-				for x in ['EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+			if args['only_profile']==True: 
+				par['PROFILE-CHECK']=True
+				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
 			if args['only_extract']==True: 
 				par['EXTRACT']=True
-				for x in ['CALIBRATIONS','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
 			if args['only_combine']==True: 
 				par['COMBINE']=True
-				for x in ['CALIBRATIONS','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = False
+			if args['only_calibrate']==True: 
+				par['FLUXTELL']=True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = False
 			if args['only_fluxtell']==True: 
 				par['FLUXTELL']=True
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = False
 			if args['only_stitch']==True: 
 				par['STITCH']=True
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = False
 			if args['only_rename']==True: 
 				par['RENAME']=True
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = False
-			if args['overwrite']==True: 
-				par['OVERWRITE']=True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = False
+			if args['overwrite']==True: par['OVERWRITE']=True
 			if args['re_extract']==True: 
-				for x in ['CALIBRATIONS']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK']: par[x] = False
 				for x in ['EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
 			if args['re_combine']==True: 
-				for x in ['CALIBRATIONS','EXTRACT']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT']: par[x] = False
 				for x in ['COMBINE','FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
 			if args['re_calibrate']==True: 
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE']: par[x] = False
 				for x in ['FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
-			par['QA_CONTINUOUS']==True
-			if args['no_qa']==True: par['QA_CONTINUOUS']==False
-			if args['quiet']==False: logging.info('\n\nReducing spectra\n\n')
+			par['QA_CONTINUOUS']=True
+			if args['no_qa']==True: par['QA_CONTINUOUS']=False
+			if args['quiet']==False: logger.info('\n\nReducing spectra\n\n')
 			batch.batchReduce(par,verbose=(not args['quiet']))
 
 # make qa plots
@@ -319,14 +341,16 @@ class runBatch():
 		# if os.path.exists(log_file_prefix+'.csv')==False: log_file_prefix = folders[3]+'log'
 
 		if args['no_qa']==True: 
-			logging.info('\n\nReduction completed!\n\n')
+			logger.info('\n\nReduction completed!\n\n')
 			return
 
 		if os.path.exists(driver_file)==True and os.path.exists(log_file)==True: 
-			batch.makeQApage(driver_file,log_file,verbose=(not args['quiet']))
-			logging.info('\n\n QA page created, please review\n\n')
+# run twice if QA page is not yet made
+			if os.path.exists(os.path.join(folders[3],qa.QA_PARAMETERS['FILENAME']))==False: qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
+			qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
+			logger.info('\n\n QA page created, please review\n\n')
 		else:
-			logging.info('\n\n Unable to make QA page missing driver file {} or log file {}\n\n'.format(driver_file,log_file))
+			logger.info('\n\n Unable to make QA page missing driver file {} or log file {}\n\n'.format(driver_file,log_file))
 
 		return
 

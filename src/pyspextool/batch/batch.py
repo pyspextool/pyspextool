@@ -63,13 +63,14 @@ pd.set_option('mode.chained_assignment',None) # suppress pandas warnings
 # imports from other parts of pyspextool
 import pyspextool as ps
 from pyspextool import config as setup
+from pyspextool.batch import qa
 from pyspextool.extract.flat import read_flat_fits
 from pyspextool.io.files import extract_filestring,make_full_path
 from pyspextool.io.read_spectra_fits import read_spectra_fits
 from pyspextool.utils.arrays import numberList
 from pyspextool.io.simbad_mirrors import simbad_available
 
-VERSION = '2026 Nov 15'
+VERSION = '2026 Nov 27'
 
 ERROR_CHECKING = True
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -120,7 +121,7 @@ LOG_PARAMETERS = {
 	'FILENAME': 'log.csv',
 	'COLUMNS' : ['FILE','BEAM','TARGET_NAME','TARGET_TYPE','FIX-MOVE','PS-EX','RA','DEC','SHORTNAME',\
 		'UT_DATE','UT_TIME','MJD','AIRMASS','INTEGRATION','COADDS','INSTRUMENT','SLIT','MODE','PROGRAM','OBSERVER',\
-		'LIT_SEP','LIT_NAME','LIT_TYPE','LIT_BMAG','LIT_VMAG','LIT_JMAG','LIT_HMAG','LIT_KMAG'],
+		'LIT_SEP','LIT_NAME','LIT_SPT','LIT_BMAG','LIT_VMAG','LIT_JMAG','LIT_HMAG','LIT_KMAG'],
 #	'SIMBAD': True,
 	'HTML_TEMPLATE_FILE' : os.path.join(DIR,'log_template.txt'),
 	'BASE_HTML': r'<!DOCTYPE html>\n<html lang="en">\n\n<head>\n<title>SpeX Log</title>\n</head>\n\n<body>\n<h1>SpeX Log</h1>\n\n[TABLE]\n\n</body>\n</html>',	
@@ -153,12 +154,14 @@ BATCH_PARAMETERS = {
 	# 'qa_show': False, 
 	'PLOT_TYPE': '.png', 
 	'CALIBRATIONS': True,
+	'PROFILE-CHECK': True,
 	'EXTRACT': True,
 	'COMBINE': True,
 	'FLUXTELL': True,
 #	'REREDUCE': False,
 	'MERGE': True,
 	'RENAME': True,
+	'PAUSE': False,
 	'OVERWRITE': False,
 }
 
@@ -169,6 +172,7 @@ EXTRACTION_NODS = ['A-B','A','A-SKY']
 STANDARD_PARAMETERS_REQUIRED = {
 	'KEY': 'STD_SET',
 	'MODE': 'SXD',
+	'SLIT': '0.8x15',
 	'FIX-MOVE': 'fixed',
 	'PS-EX': 'ps',
 	'NOD': 'A-B',
@@ -187,6 +191,7 @@ STANDARD_PARAMETERS_REQUIRED = {
 TARGET_PARAMETERS_REQUIRED = {
 	'KEY': 'SCI_SET',
 	'MODE': 'SXD',
+	'SLIT': '0.8x15',
 	'FIX-MOVE': 'fixed',
 	'PS-EX': 'ps',
 	'NOD': 'A-B',
@@ -196,8 +201,9 @@ TARGET_PARAMETERS_REQUIRED = {
 	'FLAT_FILE': 'flat.fits',
 	'WAVECAL_FILE': 'wavecal.fits',
 	'STD_NAME': 'standard',
+	'STD_SPT': 'standard',
 	'STD_FILES': '3-4',
-	'DIFF_AIRMASS': 0.0,
+#	'DIFF_AIRMASS': 0.0,
 	'OPTIONS': 'None',
 	}
 
@@ -223,6 +229,7 @@ OBSERVATION_PARAMETERS_REQUIRED = {
 	'STD_FILES': '1-2',
 	'STD_FLAT_FILE': 'flat.fits',
 	'STD_WAVECAL_FILE': 'wavecal.fits',
+	'OPTIONS': 'None',
 	}
 
 # these are optional parameters applied to individual targets
@@ -248,10 +255,11 @@ EXTRACTION_PARAMETERS_OPTIONAL = {
 
 # these are default parameters for QA page creation
 QA_PARAMETERS = {
+	'FOLDER': 'qa',
 	'FILENAME': 'index.html',
-	'TEMPLATE_FILE': os.path.join(DIR,'qa_template.txt'),
-	'SOURCE_TEMPLATE_FILE': os.path.join(DIR,'qa_source_template.txt'),
-	'SINGLE_PLOT_TEMPLATE_FILE': os.path.join(DIR,'qa_singleplot_template.txt'),
+	'TEMPLATE_FILE': os.path.join(DIR,'qa_template.html'),
+	'SOURCE_TEMPLATE_FILE': os.path.join(DIR,'qa_source_template.html'),
+	'SINGLE_PLOT_TEMPLATE_FILE': os.path.join(DIR,'qa_singleplot_template.html'),
 	'CSS_FILE' : os.path.join(DIR,'qa.css'),
 	'PLOT_TYPE': '.png',
 	'NIMAGES': 3,
@@ -278,7 +286,7 @@ QA_PARAMETERS = {
 SIMBAD_COLS = {
 #	'SIMBAD_SEP': ['angDist','SEP'], # not returned by SIMBAD; added in later
 	'LIT_NAME': ['main_id','MAIN_ID'],
-	'LIT_TYPE': ['sp_type','SP_TYPE'],
+	'LIT_SPT': ['sp_type','SP_TYPE'],
 #	'SIMBAD_CLASS': ['otype','OTYPE'],
 	'LIT_BMAG': ['B','FLUX_B'],
 	'LIT_VMAG': ['V','FLUX_V'],
@@ -302,7 +310,7 @@ STANDARD_ACC_FILE = os.path.join(DIR,'../data','acc.csv')
 ACC_COLS = {
 	'LIT_SEP': 'SEPARATION',
 	'LIT_NAME': 'NAME',
-	'LIT_TYPE': 'SPT',
+	'LIT_SPT': 'SPT',
 	'LIT_BMAG': 'BMAG',
 	'LIT_VMAG': 'VMAG',
 	'LIT_JMAG': 'JMAG',
@@ -984,6 +992,7 @@ def processFolder(folder,verbose=False):
 # fixed/moving - determined by range of position and motion of source
 # uses SKIP_ANGSTEP to identify cases where user forgot to change source name
 	dp['FIX-MOVE'] = ['fixed']*len(dp)
+	dp['PS-EX'] = ['ps']*len(dp)
 	names = list(set(list(dp['TARGET_NAME'])))
 	if ARC_NAME in names: names.remove(ARC_NAME)
 	else: 
@@ -1047,7 +1056,7 @@ def processFolder(folder,verbose=False):
 			matched = quickMatch(coord,dp_acc,closest=True)
 			if matched!=None:
 				for x in list(ACC_COLS.keys()): 
-					dp.loc[dp['TARGET_NAME']==n,x] = str(matched[ACC_COLS[x]])
+					dp.loc[dp['TARGET_NAME']==n,x] = str(matched[ACC_COLS[x]]).replace(' ','')
 # hazard a guess that this is a standard based on target type and standard spectral class
 				if (dpsel.loc[0,'FIX-MOVE']=='fixed' and matched['SPT'][0]=='A') or \
 					(dpsel.loc[0,'FIX-MOVE']=='moving' and matched['SPT'][0]=='G'):
@@ -1129,7 +1138,9 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 		try: dpout = dp[parameters['COLUMNS']]
 		except: 
 			dpout = copy.deepcopy(dp)
-			if verbose==True: logger.warning('Could not select subset of columns {} from data frame, saving all columns'.format(parameters['COLUMNS']))
+			if verbose==True: 
+				logger.warning(' Could not select subset of columns {} from data frame, saving all columns'.format(parameters['COLUMNS']))
+				logger.warning(' Actual columns = {}'.format(dp.columns))
 	else: dpout = copy.deepcopy(dp)
 
 # fix for RA and DEC for proper formatting
@@ -1273,121 +1284,258 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 	parameters = copy.deepcopy(BATCH_PARAMETERS)
 	parameters.update(options)
 
-# read in and clean out comments and newlines
+# read in
 	f = open(driver_file,'r')
 	lines = f.readlines()
 	f.close()
+
+# check if this is an OLD format or NEW format based on presence of OBSERVATION_PARAMETERS_REQUIRED['KEY']
+	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
+# old format
+	if len(klines)>0:
+#		raise ValueError('This is based on old driver format; need to add in adaption code')
+		new_file = _driverConvert(driver_file,driver_file.replace('.txt','_updated.txt'))
+		try:
+			f = open(driver_file,'r')
+			lines = f.readlines()
+			f.close()
+			driver_file = driver_file.replace('.txt','_updated.txt')
+			logger.warning(' Re-formated driver file to current format; use {}'.format(driver_file))
+		except:
+			raise ValueError('Could not convert driver file {} to current format'.format(driver_file))
+
+# extract keyword = value lines outside target observations and use to update parameters
+	lines = list(filter(lambda x: (x != ''), lines))
+	lines = list(filter(lambda x: (x != '\n'), lines))
+	lines = list(filter(lambda x: (x[0] != '#'), lines))
+	klines = list(filter(lambda x: STANDARD_PARAMETERS_REQUIRED['KEY'] not in x, klines))
+	klines = list(filter(lambda x: TARGET_PARAMETERS_REQUIRED['KEY'] not in x, klines))
+	klines = list(filter(lambda x: ('=' in x), lines))
+	klines = [l.replace(' ','').replace('\n','') for l in klines]
+	new_kpar = dict([l.strip().split('=') for l in klines])
+	parameters.update(new_kpar)
+
+# standard extraction parameters
+	slines = list(filter(lambda x: STANDARD_PARAMETERS_REQUIRED['KEY'] in x, lines))
+	dpstd = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(STANDARD_PARAMETERS_REQUIRED.keys()))
+
+# standard extraction parameters
+	slines = list(filter(lambda x: TARGET_PARAMETERS_REQUIRED['KEY'] in x, lines))
+	dpsrc = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(TARGET_PARAMETERS_REQUIRED.keys()))
+
+# add optional parameters as needed for both modes
+	for dp in [dpstd,dpsrc]:		
+		for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()): dp[k] = [EXTRACTION_PARAMETERS_OPTIONAL[k]['default']]*len(dp)
+
+# add options if present
+		for i,optcol in enumerate(dp['OPTIONS']):
+			optlist = [o.split('=') for o in str(optcol).replace('None','').replace('nan','').split(';')]
+			options = {}
+			for opt in optlist:
+				if len(opt)==2: options[str(opt[0]).upper()]=opt[1]
+# special for guess apertures
+			for k in ['GUESS','TRY','MAYBE']:
+				if k in list(options.keys()):
+					dp.loc[i,'APERTURE_METHOD'] = 'guess'
+					dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
+					del options[k]
+# special for fixed apertures
+			for k in ['FIXED','FORCE','FIX']:
+				if k in list(options.keys()):
+					dp.loc[i,'APERTURE_METHOD'] = 'fixed'
+					dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
+					del options[k]
+# number of apertures
+			par = 'NAPS'
+			kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
+			for k in kys:
+				if k in list(options.keys()):
+					try: dp.loc[i,par] = int(options[k])
+					except: logger.warning(' Could not interpret {} = {} which must be an int; retaining {}'.format(par,options[k],dp.loc[i,par]))
+					del options[k]
+# nodding mode
+			for k in ['NOD','SUB','SUBTRACT']:
+				if k in list(options.keys()):
+					if str(options[k]).strip().upper() in EXTRACTION_NODS:
+						dp.loc[i,'NOD'] = str(options[k]).strip().upper()
+					del options[k]
+
+# downselect orders and set scaling order (don't do for prism!)
+			if str(dp.loc[i,'MODE']).upper() != 'PRISM':
+				for par in ['ORDERS','SCALE_ORDER']:
+					kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
+					for k in kys:
+						if k in list(options.keys()): 
+							dp.loc[i,'ORDERS'] = str(options[k]).strip()
+							del options[k]
+
+# do individual extractions or combine images? (True/False)
+			for par in ['INDIVIDUAL','IMCOMBINE']:
+				kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
+				for k in kys:
+					if k in list(options.keys()): 
+						if str(options[k]).upper() in ['TRUE','YES','Y','T']: dp.loc[i,par] = True
+						if str(options[k]).upper() in ['FALSE','NO','N','F']: dp.loc[i,par] = False
+						del options[k]
+# set aperture, psf, background widths
+			for par in ['APERTURE','PSF_RADIUS','BACKGROUND_RADIUS','BACKGROUND_WIDTH']:
+				kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
+				for k in kys:
+					if k in list(options.keys()): 
+						try: dp.loc[i,par] = float(options[k])
+						except: logger.warning(' Could not interpret {} = {} which must be an float; retaining {}'.format(par,options[k],dp.loc[i,par]))
+						del options[k]
+# checks on psf and aperture radii
+			if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'APERTURE']):
+				dp.loc[i,'APERTURE'] = dp.loc[i,'APERTURE']
+				logger.info(' Increased PSF_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
+			if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'BACKGROUND_RADIUS']):
+				dp.loc[i,'BACKGROUND_RADIUS'] = float(dp.loc[i,'APERTURE'])+0.05
+				logger.info(' Increased BACKGROUND_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
+
+# NEED TO CHECK IF ALL STANDARDS REFERENCED IN SCIENCE SETS ARE PRESENT IN STANDARD SETS
+
+# save off parameters
+	parameters['STANDARDS']=dpstd.to_dict(orient='list')
+	parameters['TARGETS']=dpsrc.to_dict(orient='list')
+#	print(parameters)
+	
+	return parameters
+
+
+def _driverConvert(old_file='driver.txt',new_file=''):
+	'''
+	Purpose
+	-------
+	Converts driver file from original version to new version (Nov 2026)
+	'''
+# check presence of file
+	if os.path.exists(old_file)==False:
+		raise ValueError('Cannot find driver file {}; check path'.format(old_file))
+	if new_file=='': new_file = old_file.replace('.txt','_updated.txt')
+
+
+# read in entire file
+	f = open(driver_file,'r')
+	lines = f.readlines()
+	f.close()
+
+# work on only the science lines
+	slines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
+	dporig = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(OBSERVATION_PARAMETERS_REQUIRED.keys()))
+
+
+
 	lines = list(filter(lambda x: (x != ''), lines))
 	lines = list(filter(lambda x: (x != '\n'), lines))
 	lines = list(filter(lambda x: (x[0] != '#'), lines))
 
 # extract keyword = value lines outside target observations and use to update parameters
 	klines = list(filter(lambda x: ('=' in x), lines))
-# backwards compatability	
 	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x, klines))
-	klines = list(filter(lambda x: STANDARD_PARAMETERS_REQUIRED['KEY'] not in x, klines))
-	klines = list(filter(lambda x: TARGET_PARAMETERS_REQUIRED['KEY'] not in x, klines))
 	klines = [l.replace(' ','').replace('\n','') for l in klines]
 	new_kpar = dict([l.strip().split('=') for l in klines])
 	parameters.update(new_kpar)
 
-# check if this is an OLD format or NEW format based on presence of OBSERVATION_PARAMETERS_REQUIRED['KEY']
-	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
-# old format
-	if len(klines)>0:
-		raise ValueError('This is based on old driver format; need to add in adaption code')
-
-# new format
-	else:
-# standard extraction parameters
-		slines = list(filter(lambda x: STANDARD_PARAMETERS_REQUIRED['KEY'] in x, lines))
-		dpstd = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(STANDARD_PARAMETERS_REQUIRED.keys()))
-
-# standard extraction parameters
-		slines = list(filter(lambda x: TARGET_PARAMETERS_REQUIRED['KEY'] in x, lines))
-		dpsrc = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(TARGET_PARAMETERS_REQUIRED.keys()))
-
-# add optional parameters as needed for both modes
-		for dp in [dpstd,dpsrc]:		
-			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()): dp[k] = [EXTRACTION_PARAMETERS_OPTIONAL[k]['default']]*len(dp)
-
-# add options if present
-			for i,optcol in enumerate(dp['OPTIONS']):
-				optlist = [o.split('=') for o in str(optcol).replace('None','').replace('nan','').split(';')]
-				options = {}
-				for opt in optlist:
-					if len(opt)==2: options[str(opt[0]).upper()]=opt[1]
-# special for guess apertures
-				for k in ['GUESS','TRY','MAYBE']:
-					if k in list(options.keys()):
-						dp.loc[i,'APERTURE_METHOD'] = 'guess'
-						dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
-						del options[k]
-# special for fixed apertures
-				for k in ['FIXED','FORCE','FIX']:
-					if k in list(options.keys()):
-						dp.loc[i,'APERTURE_METHOD'] = 'fixed'
-						dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
-						del options[k]
-# number of apertures
-				par = 'NAPS'
-				kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
-				for k in kys:
-					if k in list(options.keys()):
-						try: dp.loc[i,par] = int(options[k])
-						except: logger.warning(' Could not interpret {} = {} which must be an int; retaining {}'.format(par,options[k],dp.loc[i,par]))
-						del options[k]
-# nodding mode
-				for k in ['NOD','SUB','SUBTRACT']:
-					if k in list(options.keys()):
-						if str(options[k]).strip().upper() in EXTRACTION_NODS:
-							dp.loc[i,'NOD'] = str(options[k]).strip().upper()
-						del options[k]
-
-# downselect orders and set scaling order (don't do for prism!)
-				if str(dp.loc[i,'MODE']).upper() != 'PRISM':
-					for par in ['ORDERS','SCALE_ORDER']:
-						kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
-						for k in kys:
-							if k in list(options.keys()): 
-								dp.loc[i,'ORDERS'] = str(options[k]).strip()
-								del options[k]
-
-# do individual extractions or combine images? (True/False)
-				for par in ['INDIVIDUAL','IMCOMBINE']:
-					kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
-					for k in kys:
-						if k in list(options.keys()): 
-							if str(options[k]).upper() in ['TRUE','YES','Y','T']: dp.loc[i,par] = True
-							if str(options[k]).upper() in ['FALSE','NO','N','F']: dp.loc[i,par] = False
-							del options[k]
-# set aperture, psf, background widths
-				for par in ['APERTURE','PSF_RADIUS','BACKGROUND_RADIUS','BACKGROUND_WIDTH']:
-					kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
-					for k in kys:
-						if k in list(options.keys()): 
-							try: dp.loc[i,par] = float(options[k])
-							except: logger.warning(' Could not interpret {} = {} which must be an float; retaining {}'.format(par,options[k],dp.loc[i,par]))
-							del options[k]
+# insert the individual science sets
+	slines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
+	for i,sline in enumerate(slines):
+		spar = copy.deepcopy(OBSERVATION_PARAMETERS_REQUIRED)
+		for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+			for x in ['STD','TARGET']: spar['{}_{}'.format(x,k)] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
+# update with global batch parameters			
+		for k in list(spar.keys()):
+			if k in list(parameters.keys()):
+				if parameters[k]!='': spar[k] = parameters[k]
+# update with passed required parameters			
+		rpars = sline.replace('\n','').split('\t')
+		if len(rpars) < len(list(OBSERVATION_PARAMETERS_REQUIRED.keys())):
+#			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters\n{}; skipping'.format(sline,OBSERVATION_PARAMETERS_REQUIRED))
+			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters; skipping'.format(sline))
+		else:
+			for ii,k in enumerate(list(OBSERVATION_PARAMETERS_REQUIRED.keys())): spar[k] = rpars[ii+1]
+# update with optional parameters			
+			opars = list(filter(lambda x: ('=' in x), rpars))
+			new_opar = dict([l.strip().split('=') for l in opars])
+			for k in list(new_opar.keys()): new_opar[k.upper()] = new_opar.pop(k)
+# process special cases
+# Use guess apertures
+			for k in ['GUESS','TRY','MAYBE']:
+				if k in list(new_opar.keys()):
+					new_opar['TARGET_APERTURE_METHOD'] = 'guess'
+					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
+# Use fixed apertures
+			for k in ['FORCE','FIXED','FIX']:
+				if k in list(new_opar.keys()):
+					new_opar['TARGET_APERTURE_METHOD'] = 'fixed'
+					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
+# override for subtraction mode - necessary?
+			if 'SUB' in list(new_opar.keys()):
+				new_opar['TARGET_REDUCTION_MODE'] = new_opar['SUB'].strip()
+# shorthand for order/orders
+			for k in ['ORDER','ORDERS']:
+				if k in list(new_opar.keys()): new_opar['TARGET_ORDERS'] = new_opar[k]
+# shorthand for STANDARD order/orders
+			for k in ['STDORDER','STDORDERS']:
+				if k in list(new_opar.keys()): new_opar['STD_ORDERS'] = new_opar[k]
+# shorthand for order used to scale science spectra
+			for k in ['SCLORDER','SCALE']:
+				if k in list(new_opar.keys()): 
+					try:
+						x = int(new_opar[k])
+						new_opar['TARGET_SCALE_ORDER'] = x
+					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['TARGET_SCALE_ORDER']))
+# shorthand for order used to scale STANDARD spectra
+			for k in ['STDSCLORDER','STDSCALE']:
+				if k in list(new_opar.keys()): 
+					try:
+						x = int(new_opar[k])
+						new_opar['STD_SCALE_ORDER'] = x
+					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['STD_SCALE_ORDER']))
+# shorthand for individual extractions
+			for k in ['INDIVIDUAL','IND','EACH']:
+				if k in list(new_opar.keys()): 
+					if 'TRUE' in str(new_opar[k]).upper(): new_opar['INDIVIDUAL'] = True
+					else: new_opar['INDIVIDUAL'] = False
+# shorthand for combining images before extraction
+			for k in ['COMBINEIMAGE','COMBIMAGE','COMBIM','IMAGECOMBINE','IMCOMBINE','IMCOMB']:
+				if k in list(new_opar.keys()): 
+					if 'TRUE' in str(new_opar[k]).upper(): new_opar['IMCOMBINE'] = True
+					else: new_opar['IMCOMBINE'] = False
+# if target/std prefix not given, assumed targets
+			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+				if k in list(new_opar.keys()): new_opar['TARGET_{}'.format(k)] = new_opar[k]
+# preserve type information (string conversion)
+			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+				for x in ['TARGET','STD']:
+					if '{}_{}'.format(x,k) in list(new_opar.keys()):
+						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],int):
+							new_opar['{}_{}'.format(x,k)] = int(new_opar['{}_{}'.format(x,k)])
+						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],float):
+							new_opar['{}_{}'.format(x,k)] = float(new_opar['{}_{}'.format(x,k)])
+			spar.update(new_opar)
 # checks on psf and aperture radii
-				if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'APERTURE']):
-					dp.loc[i,'APERTURE'] = dp.loc[i,'APERTURE']
-					logger.info(' Increased PSF_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
-				if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'BACKGROUND_RADIUS']):
-					dp.loc[i,'BACKGROUND_RADIUS'] = float(dp.loc[i,'APERTURE'])+0.05
-					logger.info(' Increased BACKGROUND_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
+		for x in ['TARGET','STD']:
+			if spar['{}_APERTURE'.format(x)] > spar['{}_PSF_RADIUS'.format(x)]: 
+				spar['{}_PSF_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]
+				if verbose==True: logger.info(' Increased {}_PSF_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
+			if spar['{}_APERTURE'.format(x)] > spar['{}_BACKGROUND_RADIUS'.format(x)]: 
+				spar['{}_BACKGROUND_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]+0.05
+				if verbose==True: logger.info(' Increased {}_BACKGROUND_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
 
-# NEED TO CHECK IF ALL STANDARDS REFERENCED IN SCIENCE SETS ARE PRESENT IN STANDARD SETS
+		parameters['{}-{}'.format(OBSERVATION_PARAMETERS_REQUIRED['KEY'],str(i+1).zfill(4))] = spar
 
-# save off parameters
-	parameters['STANDARDS']=dpstd
-	parameters['TARGETS']=dpsrc
-	print(parameters)
-	
+# some specific parameters that need format conversation
+# THESE COMMANDS ARE NO LONGER USED
+	# for k in ['qa_write','qa_show']:
+	# 	if k in list(parameters.keys()): parameters[k] = bool(parameters[k])
+
+# report out parameters
+	# if verbose==True:
+	# 	print('\nDriver parameters:')
+	# 	print(yaml.dump(parameters))
+
 	return parameters
-
-
-
 
 
 def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_folders=False,comment='',check=ERROR_CHECKING,verbose=ERROR_CHECKING):
@@ -1500,6 +1648,14 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	dpc = copy.deepcopy(dp)
 	for x in ['INSTRUMENT','UT_DATE','OBSERVER','PROGRAM']:
 		driver_param[x] = dpc.loc[0,x]
+
+# backwards compatability for old Log format
+	for x in list(dpc.columns):
+		if 'SIMBAD' in x: 
+			if 'TYPE' in x: dpc = dpc.rename(columns={x: x.replace('SIMBAD_TYPE','LIT_SPT')})
+			else: dpc = dpc.rename(columns={x: x.replace('SIMBAD','LIT')})
+#			print(x,dpc[x.replace('SIMBAD','LIT')])
+
 
 # some file name work
 # THIS COULD BE UPDATED WITH INSTRUMENT SPECIFIC INFORMATION
@@ -1624,34 +1780,41 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
 		#		print(snm,fnum,calf1,calf2)
 				for i in range(len(calf1)): 
-					if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f},'.format(calf1[i],calf2[i]))
+					if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f}'.format(calf1[i],calf2[i]))
 	std_sets_set.sort()
+#	print(std_sets_set)
 	std_sets = ''
-	for x in std_sets_set: std_sets+=x
-	std_sets = std_sets[:-1]
+	for x in std_sets_set: std_sets+=','+x
+	std_sets = std_sets[1:]
+#	print(std_sets)
+#	print(numberList(std_sets))
 
 # output all of the standards
 	f.write('\n# Standard star observations\n')
 	obsd = {}
 	for k in list(STANDARD_PARAMETERS_REQUIRED.keys()): obsd[k] = []
+	# for st in std_sets_set:
+	# 	fnum = std_sets_set.split(',')[0]).split('-')
+
 	for m in srcmodes:
 		dps = dpc[dpc['MODE']==m]
 		for n in snames:
 			dpstd = dps[dps['TARGET_NAME']==n]
 			if len(dpstd)>1:
 				dpstd.reset_index(inplace=True)
-				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
 				obsd['MODE'].append(str(m))
-				obsd['FIX-MOVE'].append(str(dpstd.loc[0,'FIX-MOVE']))
 				obsd['NAME'].append(str(n))
-				if str(dpstd.loc[0,'LIT_TYPE'])=='nan': logger.warning(' Standard {} for mode {} has no spectral type'.format(n,m))
-				obsd['SPT'].append(str(dpstd.loc[0,'LIT_TYPE']))
-				if str(dpstd.loc[0,'LIT_BMAG'])=='nan': logger.warning(' Standard {} for mode {} has no B mag'.format(n,m))
-				obsd['BMAG'].append(str(dpstd.loc[0,'LIT_BMAG']))
-				if str(dpstd.loc[0,'LIT_VMAG'])=='nan': logger.warning(' Standard {} for mode {} has no V mag'.format(n,m))
-				obsd['VMAG'].append(str(dpstd.loc[0,'LIT_VMAG']))
-				obsd['PREFIX'].append(str(dpstd.loc[0,'PREFIX']))
 				obsd['FILES'].append(numberList(np.array(dpstd['FILE NUMBER'])))
+				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
+				for k in ['SLIT','FIX-MOVE','PREFIX']: 
+					if k in list(dpstd.columns): obsd[k].append(str(dpstd.loc[0,k]))
+					else: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
+				for k in ['SPT','BMAG','VMAG']: 
+					if str(dpstd.loc[0,'LIT_{}'.format(k)])=='nan': logger.warning(' Standard {} for mode {} has no {}'.format(n,m,k))
+					obsd[k].append(str(dpstd.loc[0,'LIT_{}'.format(k)]))
+				# obsd['SLIT'].append(str(dpstd.loc[0,'SLIT']))
+				# obsd['FIX-MOVE'].append(str(dpstd.loc[0,'FIX-MOVE']))
+				# obsd['PREFIX'].append(str(dpstd.loc[0,'PREFIX']))
 
 # assign calibrations
 				dpcals = dpcal[dpcal['MODE']==m]
@@ -1667,8 +1830,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					cs = '{:.0f}-{:.0f}'.format(cnum1[ical],cnum2[ical])
 				obsd['FLAT_FILE'].append('flat{}.fits'.format(cs))
 				obsd['WAVECAL_FILE'].append('wavecal{}.fits'.format(cs))
-		dp = pd.DataFrame.from_dict(obsd)
-		f.write('#'+dp.to_string(index=False)[1:]+'\n')
+#	for k in list(obsd.keys()): print(k,len(obsd[k]))
+	dp = pd.DataFrame.from_dict(obsd)
+	f.write('#'+dp.to_string(index=False)[1:]+'\n')
 
 
 # output all of the targets
@@ -1688,12 +1852,15 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				src_coord = SkyCoord(dpsrc.loc[0,'RA']+' '+dpsrc.loc[0,'DEC'],unit=(u.hourangle, u.deg))
 				am = np.array([float(x) for x in dpsrc['AIRMASS']])
 				mjd = np.array([float(x) for x in dpsrc['MJD']])
-				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
 				obsd['MODE'].append(str(m))
-				obsd['FIX-MOVE'].append(str(dpsrc.loc[0,'FIX-MOVE']))
 				obsd['NAME'].append(str(n))
-				obsd['PREFIX'].append(str(dpsrc.loc[0,'PREFIX']))
 				obsd['FILES'].append(numberList(np.array(dpsrc['FILE NUMBER'])))
+				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
+				for k in ['SLIT','FIX-MOVE','PREFIX']: 
+					if k in list(dpsrc.columns): obsd[k].append(str(dpsrc.loc[0,k]))
+					else: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
+				# obsd['FIX-MOVE'].append(str(dpsrc.loc[0,'FIX-MOVE']))
+				# obsd['PREFIX'].append(str(dpsrc.loc[0,'PREFIX']))
 
 # assign calibrations
 				dpcals = dpcal[dpcal['MODE']==m]
@@ -1714,8 +1881,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				if len(dpstds)==0: 
 					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
 					obsd['STD_NAME'].append('UNKOWN')
+					obsd['STD_SPT'].append('UNKOWN')
 					obsd['STD_FILES'].append('UNKOWN')
-					obsd['DIFF_AIRMASS'].append(0.)
+#					obsd['DIFF_AIRMASS'].append(0.)
 # assign flux stds based on closest in airmass (0.2), time (2 hr) and position (10 degree) for first std in set
 				else:
 					ssets = std_sets.split(',')
@@ -1762,7 +1930,8 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 					dpstdx.reset_index(inplace=True)
 					obsd['STD_NAME'].append(dpstdx.loc[0,'TARGET_NAME'])
-					obsd['DIFF_AIRMASS'].append('{:.2f}'.format(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am)))
+					obsd['STD_SPT'].append(dpstdx.loc[0,'LIT_SPT'])
+#					obsd['DIFF_AIRMASS'].append('{:.2f}'.format(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am)))
 	# 					dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 	# 					dpstdx.reset_index(inplace=True)
 	# 	#				print(len(dpstdx))
@@ -1780,8 +1949,8 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	# 					if tvmag=='nan': print('\n** WARNING **: Standard {} is missing a V magnitude'.format(tname))
 	# 					line+='\t{}\t{}\t{}\t{}\t{}\t{}\t{}\tflat{}.fits\twavecal{}.fits'.format(OBSERVATION_PARAMETERS_REQUIRED['STD_REDUCTION_MODE'],tname,tspt,tbmag,tvmag,str(dpstdx.loc[0,'PREFIX']),ss,cs,cs)
 	# #				print(line)
-		dp = pd.DataFrame.from_dict(obsd)
-		f.write('#\b'+dp.to_string(index=False)[1:]+'\n')
+	dp = pd.DataFrame.from_dict(obsd)
+	f.write('#\b'+dp.to_string(index=False)[1:]+'\n')
 
 # all other options
 		# if len(extraction_options)>0:
@@ -1807,559 +1976,6 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 
 
-#############################
-##### QUALITY ASSURANCE #####
-#############################
-
-def makeQApage(driver_input,log_input,image_folder=QA_IMAGE_FOLDER,spectra_folder=QA_SPECTRA_FOLDER,output_folder='',log_html_name='',options={},show_options=False,overwrite=True,verbose=ERROR_CHECKING):
-	'''
-	Purpose
-	-------
-	Generates the quality assurance page to evaluate a night of reduced data
-
-	Parameters
-	----------
-	driver_input : str or dict
-		either the full path to the batch driver file or the dict output of readDriver()
-
-	log_input : str or pandas DataFrame
-		either the full path to the log csv file or the pandas DataFrame output of processFolder()
-
-	output_folder : str, default=''
-		by default the page is saved in QA folder; this option specifies the full path 
-		to an alternate output folder (e.g. public www folder); where the entire contents 
-		of the QA folder is copied; use carefully!
-
-	log_html_name : str, default=''
-		full path to the log html file
-
-	options : dict, default = {}
-		options for driver parameter that override defaults given in QA_PARAMETERS
-
-	verbose : bool, default=ERROR_CHECKING
-		set to True to return verbose output
-
-	Outputs
-	-------
-	No explicit output, generates an html page for QA review
-
-
-	Example
-	-------
-	TBD
-		
-	Dependencies
-	------------
-	copy
-	numpy
-	os.path
-	pandas
-	readDriver()
-	'''
-# update default parameters with options
-	qa_parameters = copy.deepcopy(QA_PARAMETERS)
-	qa_parameters.update(options)
-
-# if necessary read in driver
-	if isinstance(driver_input,str)==True:
-		if os.path.exists(driver_input)==False: raise ValueError('Cannot find driver file {}'.format(driver_input))
-		try: driver = readDriver(driver_input)
-		except: raise ValueError('Unable to read in driver file {}'.format(driver_input))
-	elif isinstance(driver_input,dict)==True:
-		driver = copy.deepcopy(driver_input)
-	else: raise ValueError('Do not recognize format of driver input {}'.format(driver_input))
-	for x in ['DATA_FOLDER','CALS_FOLDER','PROC_FOLDER','QA_FOLDER']: qa_parameters[x] = driver[x]
-
-# set up image folder
-	if image_folder!='':
-		if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],image_folder))==False:
-			try: os.mkdir(os.path.join(qa_parameters['QA_FOLDER'],image_folder))
-			except:
-				logger.warning(' Could not generate image folder {}; reverting to qa folder {}'.format(image_folder,qa_parameters['QA_FOLDER']))
-				image_folder = ''
-
-# MOVE qa images into image folder if not present
-	imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'*{}'.format(qa_parameters['PLOT_TYPE'])))
-	for im in imfiles:
-		if os.path.exists(im)==False or overwrite==True:
-			shutil.move(im,im.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder,'')))
-
-# set up spectra folder
-	if spectra_folder!='':
-		if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],spectra_folder))==False:
-			try: os.mkdir(os.path.join(qa_parameters['QA_FOLDER'],spectra_folder))
-			except:
-				logger.info(' Could not generate spectra folder {}; reverting to qa folder {}'.format(spectra_folder,qa_parameters['QA_FOLDER']))
-				spectra_folder = ''
-
-# COPY reduced spectra into spectra folder if not already present
-# in order: named, merged, calibrated
-	for ftype in ['.fits','.csv']:
-		spfiles = glob.glob(os.path.join(qa_parameters['PROC_FOLDER'],'{}*{}'.format(driver['INSTRUMENT'],ftype)))
-		for im in spfiles:
-			if os.path.exists(im)==False or overwrite==True:
-				shutil.copy2(im,im.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,'')))
-		spfiles = glob.glob(os.path.join(qa_parameters['PROC_FOLDER'],'{}*{}'.format(driver['MERGED-ORDERS_FILE_PREFIX'],ftype)))
-		for im in spfiles:
-			if os.path.exists(im)==False or overwrite==True:
-				shutil.copy2(im,im.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,'')))
-		spfiles = glob.glob(os.path.join(qa_parameters['PROC_FOLDER'],'{}*{}'.format(driver['CALIBRATED_FILE_PREFIX'],ftype)))
-		for im in spfiles:
-			if os.path.exists(im)==False or overwrite==True:
-				shutil.copy2(im,im.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,'')))
-
-# if necessary read in log
-	if isinstance(log_input,str)==True:
-		if os.path.exists(log_input)==False: raise ValueError('Cannot find log file {}'.format(log_input))
-		if log_input.split('.')[-1] != 'csv': raise ValueError('Log input must be a csv file, you passed {}'.format(log_input))
-		obslog = pd.read_csv(log_input)
-	elif isinstance(log_input,pd.DataFrame)==True: 
-		obslog = copy.deepcopy(log_input)
-	else: raise ValueError('Do not recognize format of observing log input {}'.format(log_input))
-
-# show the QA parameters if desired
-	if show_options==True: logger.info('\nQA Parameters:\n{}\n'.format(yaml.dump(qa_parameters)))
-
-# set up pyspextool parameters
-	ps.pyspextool_setup(driver['INSTRUMENT'])
-
-# read in templates and split index
-	for x in ['TEMPLATE_FILE','SOURCE_TEMPLATE_FILE']:
-		if os.path.exists(qa_parameters[x])==False: raise ValueError('Cannot find QA html template file {}'.format(qa_parameters[x]))
-	with open(qa_parameters['TEMPLATE_FILE'],'r') as f: index_txt = f.read()
-	output_text,index_bottom = index_txt.split('[SOURCES]')
-	with open(qa_parameters['SOURCE_TEMPLATE_FILE'],'r') as f: source_txt = f.read()
-	with open(qa_parameters['SINGLE_PLOT_TEMPLATE_FILE'],'r') as f: single_txt = f.read()
-
-# replace relevant parameters in top of index
-	output_text = output_text.replace('[CSS_FILE]',os.path.basename(qa_parameters['CSS_FILE']))
-	if log_html_name=='': log_html_name = os.path.basename(log_input).replace('.csv','.html')
-	output_text = output_text.replace('[LOG_HTML]',log_html_name)
-# NEED TO UPDATE WEATHER LINK
-	output_text = output_text.replace('[WEATHER_HTML]',qa_parameters['MKWC_ARCHIVE_URL'])
-
-# replace parameters from driver
-#	page_parameters = {}
-	for x in list(driver.keys()):
-		output_text = output_text.replace('[{}]'.format(x),str(driver[x]))
-
-# now cycle through each of the science sets
-	scikeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x,list(driver.keys())))
-	scikeys.sort()
-	imodes = []
-	for sci in scikeys:
-		stxt = copy.deepcopy(source_txt)
-		sci_param = driver[sci]
-		imodes.append(sci_param['MODE'])
-# data from the driver file		
-		for x in list(OBSERVATION_PARAMETERS_REQUIRED.keys()):
-			stxt = stxt.replace('['+x+']',str(sci_param[x]))
-# target data from the observing log
-		sci_log = obslog[obslog['TARGET_NAME']==sci_param['TARGET_NAME']]
-		sci_log.reset_index(inplace=True)
-		tz = 0.
-		if len(sci_log)>0:
-			for x in ['RA','DEC','SLIT']:
-				stxt = stxt.replace('['+x+']',str(sci_log.loc[0,x]))
-			tz = float(sci_log.loc[0,'AIRMASS'])
-			stxt = stxt.replace('[AIRMASS]','{:.2f}'.format(tz))
-			
-# nicer coordinates
-			srccoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
-			coord = srccoord.to_string('hmsdms',sep=':')
-			desig = 'J'+srccoord.to_string('hmsdms',sep='',pad=True).replace('.','').replace(' ','')
-			stxt = stxt.replace('[DESIGNATION]',desig)
-			if 'fixed' in sci_param['TARGET_TYPE']:
-				stxt = stxt.replace('[COORDINATE]',coord)
-				stxt = stxt.replace('[TARGET_ALADIN_URL]',\
-					'[<a href="https://aladin.cds.unistra.fr/AladinLite/?target={}&fov=0.12&survey=CDS%2FP%2F2MASS%2Fcolor" target="_blank">Aladin</a>]'.format(desig.replace('+','%2B').replace(' ','++')))
-				stxt = stxt.replace('[TARGET_SIMBAD_URL]',\
-					'[<a href="https://simbad.cds.unistra.fr/simbad/sim-coo?Coord={}&CooFrame=FK5&CooEpoch=2000&CooEqui=2000&CooDefinedFrames=none&Radius=2&Radius.unit=arcmin&submit=submit+query&CoordList=" target="_blank">SIMBAD</a>]'.format(desig.replace('+','%2B').replace(' ','++')))
-				stxt = stxt.replace('[SBDB]','')
-			else:
-				stxt = stxt.replace('[COORDINATE]','{} at MJD {}'.format(coord,str(sci_log.loc[0,'MJD'])))
-				stxt = stxt.replace('[TARGET_ALADIN_URL]','')
-				stxt = stxt.replace('[TARGET_SIMBAD_URL]','')
-				stxt = stxt.replace('[SBDB]','[<a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={}" target="_blank">JPL SBDB</a>]'.format(sci_param['TARGET_NAME'].replace(' ','')))
-			stxt = stxt.replace('[STD_SIMBAD_URL]',\
-				'[<a href="https://simbad.u-strasbg.fr/simbad/sim-id?Ident={}&NbIdent=1&Radius=2&Radius.unit=arcmin&submit=submit+id" target="_blank">SIMBAD</a>]'.format(sci_param['STD_NAME'].replace('+','%2B').replace(' ','++')))
-			stxt = stxt.replace('[DESIGNATION_URL]',desig.replace('+','%2B'))
-			stxt = stxt.replace('[UT_START]',str(sci_log.loc[0,'UT_TIME']).split('.')[0])
-			stxt = stxt.replace('[UT_END]',str(sci_log.loc[len(sci_log)-1,'UT_TIME']).split('.')[0])
-#			sci_log['TINT'] = [sci_log.loc['INTEGRATION',i]*sci_log.loc['COADDS',i] for i in range(len(sci_log))]
-# NOTE: THIS CURRENTLY DOESN'T TAKE INTO ACCOUNT COADDS AS THE COMMAND ABOVE HAD AN ERROR
-			stxt = stxt.replace('[INTEGRATION]','{:.1f}'.format(np.nansum(sci_log['INTEGRATION'])))
-
-# std data from the observing log
-		sci_log = obslog[obslog['TARGET_NAME']==sci_param['STD_NAME']]
-		sci_log.reset_index(inplace=True)
-		if len(sci_log)>0:
-			stxt = stxt.replace('[STD_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])))
-			stxt = stxt.replace('[STD_TYPE]','({})'.format(str(sci_log.loc[0,'LIT_TYPE'])))
-			if tz>0: stxt = stxt.replace('[DELTA_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])-tz))
-			else: stxt = stxt.replace('[DELTA_AIRMASS]','N/A')
-			stdcoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
-			sep = stdcoord.separation(srccoord).degree
-			stxt = stxt.replace('[DELTA_ANGLE]','{:.2f} deg'.format(sep))
-
-# final calibrated file (check for presence, otherwise combined file)
-		ptxt = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-# fix for distributed file list
-		tmp = re.split('[,-]',sci_param['TARGET_FILES'])
-		fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-
-# NOTE: MAY NEED TO MAKE ALLOWANCE FOR FITS FILE BEING PRESENT BUT NOT IMAGE
-
-# try in order: named merged
-		imfile = os.path.join(qa_parameters['QA_FOLDER'],'{}-{}*{}-{}{}'.format(driver['INSTRUMENT'],sci_param['MODE'].lower(),fsuf,driver['MERGED-ORDERS_FILE_PREFIX'],qa_parameters['PLOT_TYPE']))
-		imfiles = glob.glob(imfile)
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = imfile.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder,''))
-			imfiles = glob.glob(imfile)
-# named
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = os.path.join(qa_parameters['QA_FOLDER'],'{}-{}*{}{}'.format(driver['INSTRUMENT'],sci_param['MODE'].lower(),fsuf,qa_parameters['PLOT_TYPE']))
-			imfiles = glob.glob(imfile)
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = imfile.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder,''))
-			imfiles = glob.glob(imfile)
-# merged
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = os.path.join(qa_parameters['QA_FOLDER'],'{}{}{}'.format(driver['MERGED-ORDERS_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE']))
-			imfiles = glob.glob(imfile)
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = imfile.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder,''))
-			imfiles = glob.glob(imfile)
-# calibrated
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = os.path.join(qa_parameters['QA_FOLDER'],'{}{}{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE']))
-			imfiles = glob.glob(imfile)
-#		print(imfile,imfiles)
-		if len(imfiles)==0:
-			imfile = imfile.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder,''))
-			imfiles = glob.glob(imfile)
-#		print(imfile,imfiles)
-		if len(imfiles)>0:
-			ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH'])).replace('[IMAGE_NAME]',os.path.basename(imfiles[0]))
-			fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-			if os.path.exists(fitsfile)==True:
-				fitsfile = os.path.basename(fitsfile)
-				ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-			else: ptxt=ptxt.replace('[FITS]','')
-			csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-			if os.path.exists(csvfile)==True:
-				csvfile = os.path.basename(csvfile)
-				ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-			else: ptxt=ptxt.replace('[CSV]','')
-		else: ptxt=''
-#		ptxt+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-		stxt = stxt.replace('[CALIBRATED_FILE]',ptxt)
-
-# insert other target and calibrator files
-		for x in ['TARGET','STD']:	
-
-# combined files
-			ptxt0 = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-# fix for distributed file list
-			tmp = re.split('[,-]',sci_param['{}_FILES'.format(x)])
-			fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-			# imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}*_raw{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			# if len(imfile)==0:
-			# 	imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}*_raw{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			# if len(imfile)>0:
-			# 	ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-			imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}*_scaled{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			# if len(imfile)==0:
-			# 	imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}*_scaled{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfiles)>0:
-				ptxt=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH'])).replace('[IMAGE_NAME]',os.path.basename(imfiles[0]))
-				fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-				if os.path.exists(fitsfile)==True:
-					fitsfile = os.path.basename(fitsfile)
-					ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-				else: ptxt=ptxt.replace('[FITS]','')
-				csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-				if os.path.exists(csvfile)==True:
-					csvfile = os.path.basename(csvfile)
-					ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-				else: ptxt=ptxt.replace('[CSV]','')
-				ptxt0+=ptxt
-			imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			# if len(imfile)==0:
-			# 	imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfiles)>0: 
-				ptxt=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH'])).replace('[IMAGE_NAME]',os.path.basename(imfiles[0]))
-				fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-				if os.path.exists(fitsfile)==True:
-					fitsfile = os.path.basename(fitsfile)
-					ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-				else: ptxt=ptxt.replace('[FITS]','')
-				csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-				if os.path.exists(csvfile)==True:
-					csvfile = os.path.basename(csvfile)
-					ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-				else: ptxt=ptxt.replace('[CSV]','')
-				ptxt0+=ptxt
-			imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}_shifts{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			# if len(imfile)==0:
-			# 	imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfiles)>0: 
-				ptxt=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH'])).replace('[IMAGE_NAME]',os.path.basename(imfiles[0]))
-				fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-				if os.path.exists(fitsfile)==True:
-					fitsfile = os.path.basename(fitsfile)
-					ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-				else: ptxt=ptxt.replace('[FITS]','')
-				csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-				if os.path.exists(csvfile)==True:
-					csvfile = os.path.basename(csvfile)
-					ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-				else: ptxt=ptxt.replace('[CSV]','')
-				ptxt0+=ptxt
-			ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-			stxt = stxt.replace('[{}_COMBINED_FILES]'.format(x),ptxt0)
-
-# individual extracted files
-			indexinfo = {'nint': setup.state['nint'], 'prefix': driver['SPECTRA_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
-			files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			files = list(filter(lambda x: os.path.exists(x),files))
-			files.sort()
-			ptxt0 = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-			for i,f in enumerate(files):
-				ptxt=''
-				if i>0 and np.mod(i,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-				ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(f))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH'])).replace('[IMAGE_NAME]',os.path.basename(f))
-				fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-				if os.path.exists(fitsfile)==True:
-					fitsfile = os.path.basename(fitsfile)
-					ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-				else: ptxt=ptxt.replace('[FITS]','')
-				csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-				if os.path.exists(csvfile)==True:
-					csvfile = os.path.basename(csvfile)
-					ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-				else: ptxt=ptxt.replace('[CSV]','')
-				ptxt0+=ptxt
-			ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-			stxt = stxt.replace('[{}_SPECTRA_FILES]'.format(x),ptxt0)
-
-# individual calibrated files
-# have to do a little reorg on files here
-			indexinfo = {'nint': setup.state['nint'], 'prefix': driver['CALIBRATED_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
-# in qa folder ==> move to image folder
-			files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			files = list(filter(lambda x: os.path.exists(x),files))
-			if len(files)>0:
-			# if len(files)==0:
-			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			# 	files = list(filter(lambda x: os.path.exists(x),files))
-#			print(files)
-# 			if len(files)>0:
-# 				for f in files: shutil.move(f,f.replace(qa_parameters['QA_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-# # in proc folder ==> move to image folder
-# 			files = make_full_path(qa_parameters['PROC_FOLDER'],sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			files = list(filter(lambda x: os.path.exists(x),files))
-# 			if len(files)>0:
-# 				for f in files: shutil.move(f,f.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-# # plot everything in image folder
-# 			files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-# 			files = list(filter(lambda x: os.path.exists(x),files))
-			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			# 	files = list(filter(lambda x: os.path.exists(x),files))
-			# if len(files)==0:
-			# 	files = make_full_path(os.path.join(qa_parameters['PROC_FOLDER']),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			# 	files = list(filter(lambda x: os.path.exists(x),files))
-			# 	if len(files)>0:
-			# 		for f in files: shutil.move(f,f.replace(qa_parameters['PROC_FOLDER'],os.path.join(qa_parameters['QA_FOLDER'],image_folder)))
-			# 	files = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),sci_param['{}_FILES'.format(x)], indexinfo=indexinfo,exist=False)
-			# 	files = list(filter(lambda x: os.path.exists(x),files))
-				files.sort()
-				ptxt0 = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-				for i,f in enumerate(files):
-					ptxt = ''
-					if i>0 and np.mod(i,qa_parameters['NIMAGES'])==0: ptxt=' </tr>\n <tr> \n'
-					ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(f))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-					fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.fits'))
-					if os.path.exists(fitsfile)==True:
-						fitsfile = os.path.basename(fitsfile)
-						ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,fitsfile),fitsfile,fitsfile))
-					else: ptxt=ptxt.replace('[FITS]','')
-					csvfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(f).replace(qa_parameters['PLOT_TYPE'],'.csv'))
-					if os.path.exists(csvfile)==True:
-						csvfile = os.path.basename(csvfile)
-						ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,csvfile),csvfile,csvfile))
-					else: ptxt=ptxt.replace('[CSV]','')
-					ptxt0+=ptxt
-				ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-				stxt = stxt.replace('[{}_CALIBRATED_FILES]'.format(x),ptxt0)
-			else: stxt = stxt.replace('[{}_CALIBRATED_FILES]'.format(x),'')
-
-# telluric correction files
-			cnt=0
-			ptxt = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-			imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}_decon{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}_decon{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}.fits_decon{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}.fits_decon{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)>0: 
-				imfile.sort()
-				ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-				cnt+=1
-				if np.mod(cnt,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-
-			imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}_rv{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}_rv{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}.fits_rv{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}.fits_rv{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)>0: 
-				imfile.sort()
-				ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-				cnt+=1
-				if np.mod(cnt,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-
-			imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}_shifts{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}_shifts{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}.fits_shifts{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}.fits_shifts{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsuf,qa_parameters['PLOT_TYPE'])))
-			if len(imfile)>0: 
-				imfile.sort()
-				ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-				cnt+=1
-				if np.mod(cnt,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-
-			ptxt+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-			stxt = stxt.replace('[STD_TELLURIC_FILES]'.format(x),ptxt)
-
-
-# traces and profiles
-			fnums = extract_filestring(sci_param['{}_FILES'.format(x)],'index')
-			ptxt = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
-			cnt = 0
-			for f in fnums:
-				imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}.a_*_trace{}'.format(sci_param['{}_PREFIX'.format(x)],str(f).zfill(setup.state['nint']),qa_parameters['PLOT_TYPE'])))
-				if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}.a_*_trace{}'.format(sci_param['{}_PREFIX'.format(x)],str(f).zfill(setup.state['nint']),qa_parameters['PLOT_TYPE'])))
-				if len(imfile)>0: 
-					imfile.sort()
-					ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-					cnt+=1
-					if np.mod(cnt,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-				imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'{}{}.a_*_profiles{}'.format(sci_param['{}_PREFIX'.format(x)],str(f).zfill(setup.state['nint']),qa_parameters['PLOT_TYPE'])))
-				if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}.a_*_profiles{}'.format(sci_param['{}_PREFIX'.format(x)],str(f).zfill(setup.state['nint']),qa_parameters['PLOT_TYPE'])))
-				if len(imfile)>0: 
-					imfile.sort()
-					ptxt+=copy.deepcopy(single_txt).replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfile[0]))).replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-					cnt+=1
-					if np.mod(cnt,qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
-			ptxt+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
-			stxt = stxt.replace('[{}_TRACE_APERTURE_FILES]'.format(x.split('_')[0]),ptxt)
-
-# add it into the page
-		output_text+=stxt
-
-# list of modes
-	imodes = list(set(imodes))
-	s=''
-	if len(imodes)>0:
-		imodes.sort()
-		s = str(imodes[0])
-		if len(imodes)>1: 
-			for x in imodes[1:]: s+=', {}'.format(str(x))
-	output_text = output_text.replace('[INSTRUMENT_MODES]',s)
-
-# insert calibrations
-	cal_sets = str(driver['CAL_SETS']).split(',')
-
-# flats
-	loopstr = '<table>\n <tr>\n'
-	cnt=0
-	for cs in cal_sets:
-		imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'flat{}_locateorders{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'flat{}_locateorders{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)>0: 
-			imfile.sort()
-			if qa_parameters['PLOT_TYPE']=='.pdf': loopstr+='  <td align="center">\n   <embed src="{}" width={} height={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),str(qa_parameters['IMAGE_WIDTH']),str(qa_parameters['IMAGE_WIDTH']),os.path.join(image_folder,os.path.basename(imfile[0])))
-			else: loopstr+='  <td align="center">\n   <img src="{}" width={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),qa_parameters['IMAGE_WIDTH'],os.path.basename(os.path.join(image_folder,os.path.basename(imfile[0]))))
-			cnt+=1
-			if np.mod(cnt,qa_parameters['NIMAGES'])==0: loopstr+=' </tr>\n <tr> \n'
-		imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'flat{}_normalized{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'flat{}_normalized{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)>0: 
-			imfile.sort()
-			if qa_parameters['PLOT_TYPE']=='.pdf': loopstr+='  <td align="center">\n   <embed src="{}" width={} height={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),str(qa_parameters['IMAGE_WIDTH']),str(qa_parameters['IMAGE_WIDTH']),os.path.join(image_folder,os.path.basename(imfile[0])))
-			else: loopstr+='  <td align="center">\n   <img src="{}" width={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),qa_parameters['IMAGE_WIDTH'],os.path.basename(os.path.join(image_folder,os.path.basename(imfile[0]))))
-			cnt+=1
-			if np.mod(cnt,qa_parameters['NIMAGES'])==0: loopstr+=' </tr>\n <tr> \n'
-	loopstr+=' </tr>\n</table>\n\n'
-	index_bottom = index_bottom.replace('[FLATS]',loopstr)
-
-# wavecals
-# note: only PDF			
-	loopstr = '<table>\n <tr>\n'
-	cnt=0
-	for cs in cal_sets:
-		imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'wavecal{}{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'wavecal{}{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)>0: 
-			imfile.sort()
-			loopstr+='  <td align="center">\n   <embed src="{}" width={} height={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),str(qa_parameters['IMAGE_WIDTH']),str(qa_parameters['IMAGE_WIDTH']),os.path.join(image_folder,os.path.basename(imfile[0])))
-			cnt+=1
-			if np.mod(cnt,qa_parameters['NIMAGES'])==0: loopstr+=' </tr>\n <tr> \n'
-		imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'wavecal{}_pixelshift{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'wavecal{}_pixelshift{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		if len(imfile)>0: 
-			imfile.sort()
-			loopstr+='  <td align="center">\n   <embed src="{}" width={} height={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),str(qa_parameters['IMAGE_WIDTH']),str(qa_parameters['IMAGE_WIDTH']),os.path.join(image_folder,os.path.basename(imfile[0])))
-			cnt+=1
-			if np.mod(cnt,qa_parameters['NIMAGES'])==0: loopstr+=' </tr>\n <tr> \n'
-		# imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'wavecal{}_residuals{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		# if len(imfile)==0: imfile = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'wavecal{}_residuals{}'.format(cs,str(qa_parameters['PLOT_TYPE']))))
-		# if len(imfile)>0: 
-		# 	imfile.sort()
-		# 	loopstr+='  <td align="center">\n   <embed src="{}" width={} height={}>\n   <br>{}\n   </td>\n'.format(os.path.join(image_folder,os.path.basename(imfile[0])),str(qa_parameters['IMAGE_WIDTH']),str(qa_parameters['IMAGE_WIDTH']),os.path.join(image_folder,os.path.basename(imfile[0])))
-		# 	cnt+=1
-		# 	if np.mod(cnt,qa_parameters['NIMAGES'])==0: loopstr+=' </tr>\n <tr> \n'
-	loopstr+=' </tr>\n</table>\n'
-	index_bottom = index_bottom.replace('[WAVECALS]',loopstr)
-
-# WRITE OUT HTML FILE
-	output_text+=index_bottom
-	outfile = os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])
-	try: 
-		with open(outfile,'w') as f: f.write(output_text)
-	except: raise ValueError('Unable to write QA page to {}; check path and permissions'.format(outfile))
-
-# move all the image files into image folder
-	if image_folder != '':
-		imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],'*{}'.format(qa_parameters['PLOT_TYPE'])))
-		for f in imfiles: 
-#			print('\n',qa_parameters['QA_FOLDER'],image_folder,f,os.path.join(qa_parameters['QA_FOLDER'],image_folder,f))
-			shutil.move(f,os.path.join(qa_parameters['QA_FOLDER'],image_folder,os.path.basename(f)))
-
-# add in CSS file
-	shutil.copy2(qa_parameters['CSS_FILE'],qa_parameters['QA_FOLDER'])
-
-# copy entire tree to a separate output folder if specified
-# RIGHT NOW JUST COPIES ENTIRE FOLDER; COULD BE DONE MORE SURGICALLY
-	if output_folder!='' and output_folder!=qa_parameters['QA_FOLDER']:
-		if os.path.exists(output_folder)==True: 
-			try: shutil.copytree(qa_parameters['QA_FOLDER'],output_folder)
-			except: 
-				logger.warning(' Could not copy contents of {} into {}; check path or permissions'.format(qa_parameters['QA_FOLDER'],output_folder))
-				output_folder = qa_parameters['QA_FOLDER']
-		else: output_folder = qa_parameters['QA_FOLDER']
-
-	if verbose==True: 
-		logger.info('\nAcesss QA page at {}\n'.format(os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])))
-
-	return
-
-
 
 
 #############################
@@ -2370,7 +1986,9 @@ def makeQApage(driver_input,log_input,image_folder=QA_IMAGE_FOLDER,spectra_folde
 ## run make QA page after each source
 ## generate all the subtracted images first, then all the extractions
 
-def batchReduce(parameters,verbose=ERROR_CHECKING):
+def batchReduce(
+	parameters:dict,
+	verbose:bool=ERROR_CHECKING):
 	'''
 	THIS FUNCTION AND DOCSTRING NEED TO BE UPDATED
 	Purpose
@@ -2379,8 +1997,8 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 
 	Parameters
 	----------
-	parameters : dict or str
-		either the dict output of readDriver() or the full path to the batch driver file
+	parameters : dict
+		the dicttionary output of readDriver()
 
 	verbose : bool, default=ERROR_CHECKING
 		set to True to return verbose output
@@ -2440,17 +2058,34 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 	pandas
 	readDriver()
 	'''
+
+############
+## SET UP ##	
+############
+
 # default parameters
 	if 'VERBOSE' not in list(parameters.keys()): parameters['VERBOSE']=verbose
 	parameters['VERBOSE'] = (parameters['VERBOSE'] or verbose)
 # backwards compatability
 	if 'QA_CONTINUOUS' not in list(parameters.keys()): parameters['QA_CONTINUOUS'] = True
 	if 'DRIVER_FILE' not in list(parameters.keys()) or 'LOG_FILE' not in list(parameters.keys()): parameters['QA_CONTINUOUS'] = False
+# batch parameters
+	for k in list(BATCH_PARAMETERS.keys()):
+		if k not in list(parameters.keys()): parameters[k] = BATCH_PARAMETERS[k]
 
 # set up instrument
-	ps.pyspextool_setup(parameters['INSTRUMENT'],raw_path=parameters['DATA_FOLDER'], cal_path=parameters['CALS_FOLDER'], \
-		proc_path=parameters['PROC_FOLDER'], qa_path=parameters['QA_FOLDER'],qa_extension=parameters['PLOT_TYPE'],
-		qa_show=False,qa_showblock=False,qa_write=True,verbose=parameters['VERBOSE'])
+	ps.pyspextool_setup(
+		parameters['INSTRUMENT'],
+		raw_path=parameters['DATA_FOLDER'],
+		cal_path=parameters['CALS_FOLDER'],
+		proc_path=parameters['PROC_FOLDER'],
+		qa_path=parameters['QA_FOLDER'],
+		qa_extension=parameters['PLOT_TYPE'],
+		qa_show=False,
+		qa_showblock=False,
+		qa_write=True,
+		verbose=parameters['VERBOSE'])
+
 # make sure qa image and spectra folders are in place
 	for x in ['QA_IMAGE_FOLDER','QA_SPECTRA_FOLDER']:
 		if os.path.exists(os.path.join(parameters['QA_FOLDER'],parameters[x]))==False:
@@ -2458,8 +2093,12 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 
 # make initial qa page
 	if parameters['QA_CONTINUOUS']==True: 
-		batch.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=parameters['VERBOSE'])
-		if parameters['VERBOSE']==True: logger.info(' Set up initial QA page')
+		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=parameters['VERBOSE'],setup_only=True)
+#		if parameters['VERBOSE']==True: logger.info(' Set up initial QA page')
+
+##################
+## CALIBRATIONS ##	
+##################
 
 # reduce all calibrations
 	cal_sets = parameters['CAL_SETS'].split(',')
@@ -2480,7 +2119,7 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 
 # if not present or overwrite, make the file
 			if os.path.exists(os.path.join(parameters['CALS_FOLDER'],'flat{}.fits'.format(cs)))==False or parameters['OVERWRITE']==True:
-				ps.extract.make_flat([parameters['FLAT_FILE_PREFIX'],fstr],'flat{}'.format(cs))
+				ps.extract.make_flat([parameters['FLAT_FILE_PREFIX'],fstr],'flat{}'.format(cs),qa_write=True)
 			else:
 				if parameters['VERBOSE']==True: logger.info(' flat{}.fits already created, skipping (use --overwrite option to remake)'.format(cs))
 
@@ -2509,328 +2148,288 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 					pkeys = list(filter(lambda x: parameters[x]['MODE']==finfo['mode'],scikeys))
 					sky_files = [parameters[pkeys[0]]['TARGET_PREFIX'], parameters[pkeys[0]]['TARGET_FILES'].split(',')[0]]
 #					print([parameters['ARC_FILE_PREFIX'],fstr],sky_files)
-					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),sky_files=sky_files)
+					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),sky_files=sky_files,qa_write=True)
 				else:
-					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs))
+					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),qa_write=True)
 			else:
 				if parameters['VERBOSE']==True: logger.info(' wavecal{}.fits already created, skipping (use --overwrite option to remake)'.format(cs))
 
 
 # make post-cal qa page
 	if parameters['QA_CONTINUOUS']==True: 
-		batch.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
+		qa.makeQApage(parameters['DRIVER_FILE'],cals_only=True,verbose=parameters['VERBOSE'])
 		if parameters['VERBOSE']==True: logger.info(' QA page update with calibrations')
 
+
+
 # TO DO - CHANGE THE ORDER OF THIS:
-#  - DO ALL PAIRWISE SUBTRACTIONS AND SAVE IMAGES --> MAKE QA PAGE
-#  - DO ALL STANDARDS (EXTRACT AND COMBINE AND FLUX COORECTION) --> MAKE QA PAGE
 #  - DO ALL SOURCES:
-#    - EXTRACT --> MAKE QA PAGE
 #    - COMBINE --> MAKE QA PAGE
 #    - CORRECT --> MAKE QA PAGE
 #    - MERGE --> MAKE QA PAGE
 
-# extract all sources and standards
-	bkeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x,list(parameters.keys())))
-	scikeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x,list(parameters.keys())))
-	if len(scikeys)==0: 
-		if parameters['VERBOSE']==True: logger.warning('No science files to reduce')
-		return
 
-### EXTRACTION ###
-	if parameters['EXTRACT']==True:
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
+###################
+## PROFILE CHECK ##	
+###################
 
-### DO FLUX STANDARDS FIRST ####
-			naps = spar['STD_NAPS']
-			if spar['STD_REDUCTION_MODE'] not in ['A-B']: naps = 1
-			if spar['STD_APERTURE_METHOD']=='auto':
-				aperture_find = [spar['STD_APERTURE_METHOD'],naps]
-			else:
-				aperture_find = [spar['STD_APERTURE_METHOD'],spar['STD_APERTURE_POSITIONS']]
 
-			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-			fnums = extract_filestring(spar['STD_FILES'],'index')
-			nim = 2
-			if spar['STD_REDUCTION_MODE'] in ['A']: nim = 1
+# PRE-EXTRACT all standards and targets if we are doing QA checks throughout
+	if parameters['PROFILE-CHECK']==True: 
+		reqkeys = {'STANDARDS': STANDARD_PARAMETERS_REQUIRED,'TARGETS': TARGET_PARAMETERS_REQUIRED}
+		for x in ['STANDARDS','TARGETS']:
+			if x in list(parameters.keys()):
+				if len(parameters[x]['FILES'])==0: logger.warning('No {} files to reduce'.format((x.lower())[-1]))
+				for i,fset in enumerate(parameters[x]['FILES']):
+					spar = {}
+					for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+					for k in list(reqkeys.keys()):
+						if k not in list(spar.keys()): spar[k] = reqkeys[k]
+					for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+						if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
+# some variants
+					if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
+					nim = 2
+					if spar['NOD'] in ['A']: nim = 1
+					# if spar['APERTURE_METHOD']=='auto': aperture_find = [spar['APERTURE_METHOD'],naps]
+					# else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
+					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['PREFIX'], 'suffix': '', 'extension': '.fits'}
+					fnums = extract_filestring(fset,'index')
 
 # loop through each pair of images
-			nloop = int(len(fnums)/nim)
-			for loop in range(nloop):
-				files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
+					nloop = int(len(fnums)/nim)
+					for loop in range(nloop):
+						files = make_full_path(parameters['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
 # check if first file of pair is present - skip if not overwriting
-				if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
-				else:
-					fnum = '{}'.format(fnums[loop*nim])
-					if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
-					if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
+						if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
+							if parameters['VERBOSE']==True: logger.info(' {} already created; skipping pair {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+nim]))
+						else:
+							fnum = '{}'.format(fnums[loop*nim])
+							if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
+							if parameters['VERBOSE']==True: logger.info('\nMeasuring profiles for files {}'.format(fnum))
 
 # if doing qa check - first do subtraction and aperture trace only
-					if parameters['QA_CONTINUOUS']==True:
-						ps.extract.extract(spar['STD_REDUCTION_MODE'],
-							[spar['STD_PREFIX'],fnum], # do just a pair
-							spar['STD_FLAT_FILE'],
-							spar['STD_WAVECAL_FILE'],
-							aperture_find,
-							spar['STD_APERTURE'],
-							linearity_correction=True, # default, may not to make variable
-							detector_info={'correct_bias':True},
-							flat_field=True, # default, may not to make variable
-							noextract=True,
-							verbose=parameters['VERBOSE'],
-							)						
-						batch.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
-						if parameters['VERBOSE']==True: logger.info(' QA page for images {}'.format(fnum))
-
-# now do the full extract
-					ps.extract.extract(spar['STD_REDUCTION_MODE'],
-						[spar['STD_PREFIX'],fnum], # do just a pair
-#						[spar['STD_PREFIX'],spar['STD_FILES']], # do all pairs
-						spar['STD_FLAT_FILE'],
-						spar['STD_WAVECAL_FILE'],
-						aperture_find,
-						spar['STD_APERTURE'],
-						linearity_correction=True, # default, may not to make variable
-						output_prefix=spar['SPECTRA_FILE_PREFIX'],
-						write_rectified_orders=False, # default, may not to make variable
-						aperture_signs=None, # default, may not to make variable
-						include_orders=spar['STD_ORDERS'],
-						bg_annulus=[spar['STD_BACKGROUND_RADIUS'],spar['STD_BACKGROUND_WIDTH']],
-						fix_badpixels=False, # default, may not to make variable
-						psf_radius=spar['STD_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-						detector_info={'correct_bias':True},
-						flat_field=True, # default, may not to make variable
-						verbose=parameters['VERBOSE'],
-						)
-
-### DO SCIENCE TARGETS NEXT ####
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
-
-			naps = spar['TARGET_NAPS']
-			if spar['TARGET_REDUCTION_MODE'].upper() not in ['A-B']: naps = 1
-			if spar['TARGET_REDUCTION_MODE'].upper() in ['A-SKY']: spar['TARGET_REDUCTION_MODE'] = 'A-B'
-			if spar['TARGET_APERTURE_METHOD']=='auto':
-				aperture_find = [spar['TARGET_APERTURE_METHOD'],naps]
-			else:
-				aperture_find = [spar['TARGET_APERTURE_METHOD'],spar['TARGET_APERTURE_POSITIONS']]
-
-			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-			fnums = extract_filestring(spar['TARGET_FILES'],'index')
-			nim = 2
-			if spar['TARGET_REDUCTION_MODE'].upper() in ['A']: nim = 1
-
-# combine images first if called for
-			if spar['IMCOMBINE']==True:
-				tmp = re.split('[,-]',spar['TARGET_FILES'])
-				fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-				outfile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' Combined image {}.fits already created (use --overwrite option to recreate)'.format(outfile))
-				else:
-					ps.extract.combine_images(
-						[spar['TARGET_PREFIX'],spar['TARGET_FILES']],
-						output_fileroot=outfile,
-						beam_mode='A-B',
-						flatfield=False,
-						flatfield_filename=spar['STD_FLAT_FILE'],
-						verbose=parameters['VERBOSE'],
-					)
-
-# extract combined images
-				infile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
-				outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' Extracted spectrum {}.fits already created (use --overwrite option to reextract)'.format(outfile))
-				else:
-					ps.extract.extract(
-						'A',
-						'{}.fits'.format(infile),
-						spar['TARGET_FLAT_FILE'],
-						spar['TARGET_WAVECAL_FILE'],
-						aperture_find,
-						spar['TARGET_APERTURE'],
-						load_directory='proc',
-						linearity_correction=True, # default, may not to make variable
-						output_filenames=[outfile],
-#						output_prefix=spar['SPECTRA_FILE_PREFIX'],
-						write_rectified_orders=True, # default, may not to make variable
-						aperture_signs=None, # default, may not to make variable
-						include_orders=spar['TARGET_ORDERS'],
-						bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
-						fix_badpixels=False, # default, may not to make variable
-						psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-						detector_info={'correct_bias':True},
-						flat_field=True, # default, may not to make variable
-						qa_write=True, # default, may not to make variable
-						verbose=parameters['VERBOSE'],
-					) 
-
-			else:
-# loop through each pair of images
-				nloop = int(len(fnums)/nim)
-				for loop in range(nloop):
-					files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
-# check if first file of pair is present - skip if not overwriting
-					if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
-						if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
-					else:
-						fnum = '{}'.format(fnums[loop*nim])
-						if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
-						if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
-
-# if doing qa check - first do subtraction and aperture trace only
-						if parameters['QA_CONTINUOUS']==True:
 							ps.extract.extract(
-								spar['TARGET_REDUCTION_MODE'],
-								[spar['TARGET_PREFIX'],fnum], # do just a pair
-								spar['TARGET_FLAT_FILE'],
-								spar['TARGET_WAVECAL_FILE'],
-								aperture_find,
-								spar['TARGET_APERTURE'],
+								spar['NOD'],
+								[spar['PREFIX'],fnum], # do just a pair
+								spar['FLAT_FILE'],
+								spar['WAVECAL_FILE'],
+								['auto',spar['NAPS']],
+								spar['APERTURE'],
 								linearity_correction=True, # default, may not to make variable
 								detector_info={'correct_bias':True},
 								flat_field=True, # default, may not to make variable
 								noextract=True,
+								qa_write=True,
+								verbose=parameters['VERBOSE'])						
+			else: logger.warning(' Did not find the {} dictionary in driver parameters - no {} to extract?'.format(x,x.lower()))
+
+# update qa page
+		if parameters['QA_CONTINUOUS']==True: 
+			qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=parameters['VERBOSE'])
+			if parameters['VERBOSE']==True: logger.info(' QA page updated with spatial profiles')
+
+# THIS IS WHERE WE CAN ADD CHECK ON EXTRACTABILIY BASED ON TRACES
+
+# prompt user to check 
+		if parameters['PAUSE']==True:
+			txt = input('\n\n\tCheck the profiles in the QA file {} and press return if you are ready to proceed\n\tor type CNTL-C to abort and edit the driver...\n\n'.format(os.path.join(parameters['QA_FOLDER'],QA_PARAMETERS['FILENAME'])))
+
+
+#####################
+## EXTRACT SPECTRA ##	
+#####################
+
+
+# EXTRACT all standards and targets if we are doing QA checks throughout
+	reqkeys = {'STANDARDS': STANDARD_PARAMETERS_REQUIRED,'TARGETS': TARGET_PARAMETERS_REQUIRED}
+	for x in ['STANDARDS','TARGETS']:
+		if x in list(parameters.keys()):
+			if len(parameters[x]['FILES'])==0: logger.warning('No {} files to reduce'.format((x.lower())[-1]))
+			for i,fset in enumerate(parameters[x]['FILES']):
+				spar = {}
+				for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+				for k in list(reqkeys.keys()):
+					if k not in list(spar.keys()): spar[k] = reqkeys[k]
+				for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+					if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
+# some variants
+				if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
+				nim = 2
+				if spar['NOD'] in ['A']: nim = 1
+				if spar['APERTURE_METHOD']=='auto': aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
+				else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
+
+
+# combine images first if called for
+				if spar['IMCOMBINE']==True:
+					tmp = re.split('[,-]',spar['FILES'])
+					fsuf = '{}-{}'.format(tmp[0],tmp[-1])
+					outfile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
+					if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' Combined image {}.fits already created (use --overwrite option to recreate)'.format(outfile))
+					else:
+						ps.extract.combine_images(
+							[spar['PREFIX'],spar['FILES']],
+							output_fileroot=outfile,
+							beam_mode='A-B',
+							flatfield=False,
+							flatfield_filename=spar['FLAT_FILE'],
+							qa_write=True, # default, may not to make variable
+							verbose=parameters['VERBOSE'],
+						)
+
+# INSERT HERE GUESS ON +/- APERTURE SIGNS
+
+# extract combined images
+						infile = '{}{}'.format(parameters['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
+						outfile = '{}{}'.format(parameters['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
+						if os.path.exists(os.path.join(parameters['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
+							if parameters['VERBOSE']==True: logger.info(' Extracted spectrum {}.fits already created (use --overwrite option to reextract)'.format(outfile))
+						else:
+							ps.extract.extract(
+								'A',
+								'{}.fits'.format(infile),
+								spar['FLAT_FILE'],
+								spar['WAVECAL_FILE'],
+								aperture_find,
+								spar['APERTURE'],
+								load_directory=parameters['PROC_FOLDER'],
+								linearity_correction=True, # default, may not to make variable
+								output_filenames=[outfile],
+		#						output_prefix=parameters['SPECTRA_FILE_PREFIX'],
+								write_rectified_orders=True, # default, may not to make variable
+								aperture_signs=None, # default, may not to make variable
+								include_orders=spar['ORDERS'],
+								bg_annulus=[spar['BACKGROUND_RADIUS'],spar['BACKGROUND_WIDTH']],
+								fix_badpixels=False, # default, may not to make variable
+								psf_radius=spar['PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
+								detector_info={'correct_bias':True},
+								flat_field=True, # default, may not to make variable
+								qa_write=True, # default, may not to make variable
 								verbose=parameters['VERBOSE'],
-								)						
-							batch.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
+							) 
+
+# otherwise loop through each pair of images
+				else:
+					indexinfo = {'nint': setup.state['nint'], 'prefix': parameters['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+					fnums = extract_filestring(fset,'index')
+					nloop = int(len(fnums)/nim)
+					for loop in range(nloop):
+						files = make_full_path(parameters['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
+# check if first file of pair is present - skip if not overwriting
+						if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
+							if parameters['VERBOSE']==True: logger.info(' {} already created; skipping pair {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+nim-1]))
+						else:
+							fnum = '{}'.format(fnums[loop*nim])
+							if nim>1: fnum+=',{}'.format(fnums[loop*nim+1]) # assuming only two files
+							if parameters['VERBOSE']==True: logger.info('\nExtracting files {}'.format(fnum))
+
+# INSERT HERE GUESS ON +/- APERTURE SIGNS
 
 # now do the full extract
+							ps.extract.extract(
+								spar['NOD'],
+								[spar['PREFIX'],fnum], # do just a pair
+								spar['FLAT_FILE'],
+								spar['WAVECAL_FILE'],
+								aperture_find,
+								spar['APERTURE'],
+								linearity_correction=True, # default, may not to make variable
+								output_prefix=parameters['SPECTRA_FILE_PREFIX'],
+								write_rectified_orders=False, # default, may not to make variable
+								aperture_signs=None, # default, may need to make variable
+								include_orders=spar['ORDERS'],
+								bg_annulus=[spar['BACKGROUND_RADIUS'],spar['BACKGROUND_WIDTH']],
+								fix_badpixels=False, # default, may not to make variable
+								psf_radius=spar['PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
+								detector_info={'correct_bias':True},
+								flat_field=True, # default, may not to make variable
+								qa_write=True, # default, may not to make variable
+								verbose=parameters['VERBOSE'],
+								)
 
-						ps.extract.extract(
-							spar['TARGET_REDUCTION_MODE'],
-							[spar['TARGET_PREFIX'],fnum], # do just a pair
-							spar['TARGET_FLAT_FILE'],
-							spar['TARGET_WAVECAL_FILE'],
-							aperture_find,
-							spar['TARGET_APERTURE'],
-							linearity_correction=True, # default, may not to make variable
-							output_prefix=spar['SPECTRA_FILE_PREFIX'],
-							write_rectified_orders=False, # default, may not to make variable
-							aperture_signs=None, # default, may not to make variable
-							include_orders=spar['TARGET_ORDERS'],
-							bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
-							fix_badpixels=False, # default, may not to make variable
-							psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
-							detector_info={'correct_bias':True},
-							flat_field=True, # default, may not to make variable
-							verbose=parameters['VERBOSE'],
-							)				
+# make post-cal qa page
+		if parameters['QA_CONTINUOUS']==True: 
+			qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=parameters['VERBOSE'])
+			if parameters['VERBOSE']==True: logger.info(' QA page update with extracted {} spectra'.format(x.lower()))
 
 
 ############################
 ## COMBINE SPECTRAL FILES ##
 ############################
 
-# NOTE: SPECTRA_FILE_PREFIX is currently hardcoded in code to be 'spectra' - how to change?
-	if parameters['COMBINE']==True:
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
 
-### SCIENCE ###
+	if parameters['COMBINE']==True:
+
+		reqkeys = {'STANDARDS': STANDARD_PARAMETERS_REQUIRED,'TARGETS': TARGET_PARAMETERS_REQUIRED}
+		for x in ['STANDARDS','TARGETS']:
+			if x in list(parameters.keys()):
+				if len(parameters[x]['FILES'])==0: logger.warning('No {} files to reduce'.format((x.lower())[-1]))
+				for i,fset in enumerate(parameters[x]['FILES']):
+					spar = {}
+					for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+					for k in list(reqkeys.keys()):
+						if k not in list(spar.keys()): spar[k] = reqkeys[k]
+					for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+						if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
 
 # check for existing file
-			tmp = re.split('[,-]',spar['TARGET_FILES'])
-			fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-			outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
-			if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
-				if parameters['VERBOSE']==True: logger.info(' Combined spectral file {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
-			else:
+					tmp = re.split('[,-]',spar['FILES'])
+					fsuf = '{}-{}'.format(tmp[0],tmp[-1])
+					outfile = '{}{}'.format(parameters['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
+					if os.path.exists(os.path.join(parameters['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' Combined spectral file {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
+					else:
 
 # combine spectra from combined image extraction
-				if spar['IMCOMBINE']==True:
-					ps.combine.combine(
-						'{}{}.fits'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf),
-						outfile,
-						scale_spectra=True,
-#						correct_spectral_shape=False,
-						scale_order=spar['TARGET_SCALE_ORDER'],
-						scale_wavelengthrange=spar['TARGET_SCALE_WAVELENGTH_RANGE'],
-						qa_write=True,
-						verbose=parameters['VERBOSE'],
-					)
+						if spar['IMCOMBINE']==True:
+							ps.combine.combine(
+								'{}{}.fits'.format(parameters['COMBINED_SPECTRA_FILE_PREFIX'],fsuf),
+								outfile,
+								scale_spectra=True,
+		#						correct_spectral_shape=False,
+								scale_order=spar['SCALE_ORDER'],
+								scale_wavelengthrange=spar['SCALE_WAVELENGTH_RANGE'],
+								qa_write=True,
+								verbose=parameters['VERBOSE'],
+							)
 
 # normal combination
-				else:
+						else:
 # check that all input files are present - skip any they are missing with a warning
-					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-					fnums =  extract_filestring(spar['TARGET_FILES'],'index')
-					fnumstr = ''
-					for nnn in fnums:
-						file = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-						if os.path.exists(file)==True: 
-							fnumstr+='{},'.format(int(nnn))
-						else: logger.warning(' Could not find file {}, not including in combine'.format(os.path.basename(file)))
+							indexinfo = {'nint': setup.state['nint'], 'prefix': parameters['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+							fnums =  extract_filestring(spar['FILES'],'index')
+							fnumstr = ''
+							for nnn in fnums:
+								file = make_full_path(parameters['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+								if os.path.exists(file)==True: 
+									fnumstr+='{},'.format(int(nnn))
+								else: logger.warning(' Could not find file {}, not including in combine'.format(os.path.basename(file)))
 
 # no files - skip
-					if fnumstr=='': 
-						if parameters['VERBOSE']==True: logger.info(' No files available to combine; skipping {}'.format(fsuf))
-# combine
-					else:
-						fnumstr=fnumstr[:-1]
-						ps.combine.combine(
-							[spar['SPECTRA_FILE_PREFIX'],fnumstr],
-							outfile,
-#							correct_spectral_shape=False,
-							scale_spectra=True,
-							scale_order=spar['TARGET_SCALE_ORDER'],
-							scale_wavelengthrange=spar['TARGET_SCALE_WAVELENGTH_RANGE'],
-							qa_write=True,
-							verbose=parameters['VERBOSE'],
-						)
+							if fnumstr=='': 
+								if parameters['VERBOSE']==True: logger.info(' No files available to combine; skipping {}'.format(fsuf))
+	# combine
+							else:
+								fnumstr=fnumstr[:-1]
+								ps.combine.combine(
+									[parameters['SPECTRA_FILE_PREFIX'],fnumstr],
+									outfile,
+		#							correct_spectral_shape=False,
+									scale_spectra=True,
+									scale_order=spar['SCALE_ORDER'],
+									scale_wavelengthrange=spar['SCALE_WAVELENGTH_RANGE'],
+									qa_write=True,
+									verbose=parameters['VERBOSE'],
+								)
 
-
-
-### FLUX CAL ###
-
-# fix for distributed file list
-			tmp = re.split('[,-]',spar['STD_FILES'])
-			fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-			outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
-
-			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-			fnums =  extract_filestring(spar['STD_FILES'],'index')
-			fnumstr = ''
-# check that all input files are present - skip any they are missing with a warning
-			for nnn in fnums:
-				file = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-				if os.path.exists(file)==True: 
-					fnumstr+='{},'.format(int(nnn))
-				else: logger.warning(' Could not find file {}, not including in combine'.format(os.path.basename(file)))
-# no files - skip
-			if fnumstr=='': 
-				if parameters['VERBOSE']==True: logger.info(' No files available to combine; skipping {}'.format(fsuf))
-
-# check if combined file is present - skip if not overwriting
-			elif os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile+'.fits'))==True and parameters['OVERWRITE']==False:
-				if parameters['VERBOSE']==True: logger.info(' {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
-# combine
-			else:		
-				fnumstr=fnumstr[:-1]
-				ps.combine.combine(
-					[spar['SPECTRA_FILE_PREFIX'],fnumstr],
-					outfile,
-#					correct_spectral_shape=False,
-					scale_spectra=True,
-					scale_order=spar['STD_SCALE_ORDER'],
-					scale_wavelengthrange=spar['STD_SCALE_WAVELENGTH_RANGE'],
-					qa_write=True,
-					verbose=parameters['VERBOSE'],
-				)
 
 # make post-cal qa page
 	if parameters['QA_CONTINUOUS']==True: 
-		batch.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
+		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
 		if parameters['VERBOSE']==True: logger.info(' QA page update with combined spectra')
+
 
 
 
@@ -2839,71 +2438,77 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 ####################
 
 	if parameters['FLUXTELL']==True:
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
 
-			standard_data = {'id': spar['STD_NAME'], 'sptype': spar['STD_SPT'],'bmag': float(spar['STD_B']),'vmag': float(spar['STD_V'])}
+		x = 'TARGETS'
+		if x in list(parameters.keys()):
+			if len(parameters[x]['FILES'])==0: logger.warning('No {} files to calibrate'.format((x[-1]).lower()))
+			for i,fset in enumerate(parameters[x]['FILES']):
+				spar = {}
+				for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+				for k in list(STANDARD_PARAMETERS_REQUIRED.keys()):
+					if k not in list(spar.keys()): spar[k] = STANDARD_PARAMETERS_REQUIRED[k]
+				for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+					if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
 
-#			print(standard_data)
+# standard information 
+				standard_data = {'id': spar['STD_NAME'], 'sptype': spar['STD_SPT'], 'bmag':np.nan, 'vmag':np.nan}
+				if spar['STD_FILES'] in parameters['STANDARDS']['FILES']:
+					for k in ['bmag','vmag']: standard_data[k] = parameters['STANDARDS'][k.upper()][parameters['STANDARDS']['FILES'].index(spar['STD_FILES'])]
 
-# fix for distributed file list
-			tmp = re.split('[,-]',spar['TARGET_FILES'])
-			tsuf = '{}-{}'.format(tmp[0],tmp[-1])
-			tmp = re.split('[,-]',spar['STD_FILES'])
-			csuf = '{}-{}'.format(tmp[0],tmp[-1])
-			outfile = '{}{}'.format(spar['CALIBRATED_FILE_PREFIX'],tsuf)
-
-# first check if file is present - skip if not overwriting
-			if os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile+'.fits'))==True and parameters['OVERWRITE']==False:
-				if parameters['VERBOSE']==True: logger.info(' {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
-
-			else:
+# check for existing file
+				tmp = re.split('[,-]',spar['FILES'])
+				tsuf = '{}-{}'.format(tmp[0],tmp[-1])
+				tmp = re.split('[,-]',spar['STD_FILES'])
+				csuf = '{}-{}'.format(tmp[0],tmp[-1])
+				outfile = '{}{}'.format(parameters['CALIBRATED_FILE_PREFIX'],tsuf)
+				if os.path.exists(os.path.join(parameters['PROC_FOLDER'],outfile+'.fits'))==True and parameters['OVERWRITE']==False:
+					if parameters['VERBOSE']==True: logger.info(' {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
+				else:
 # prep file names
-				objfile = '{}{}.fits'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],tsuf)
-				stdfile = '{}{}.fits'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],csuf)
-				tellfile = '{}{}'.format(spar['TELLURIC_FILE_PREFIX'],csuf)
+					objfile = '{}{}.fits'.format(parameters['COMBINED_SPECTRA_FILE_PREFIX'],tsuf)
+					stdfile = '{}{}.fits'.format(parameters['COMBINED_SPECTRA_FILE_PREFIX'],csuf)
+					tellfile = '{}{}'.format(parameters['TELLURIC_FILE_PREFIX'],csuf)
 
 # depends on fixed or moving source which method we use
 # ADD A CHOICE HERE WHEN BASIC CORRECTION DESIRED AS INPUT PARAMETER: E.G. TELLURIC=BASIC
-				if (spar['TARGET_TYPE'].split('-')[0]).strip()=='moving': 
-					if parameters['VERBOSE']==True: logger.info(' moving target; doing reflectance telluric correction and flux calibration assuming G2 V standard')
-					correction_type = 'reflectance'
-				elif (spar['TARGET_TYPE'].split('-')[0]).strip()=='fixed': 
-					if parameters['VERBOSE']==True: logger.info(' fixed target; doing standard telluric correction and flux calibration')
-					correction_type = 'A0 V'
+					if (spar['FIX-MOVE'].split('-')[0]).strip()=='moving': 
+						if parameters['VERBOSE']==True: logger.info(' moving target; doing reflectance telluric correction and flux calibration assuming G2 V standard')
+						correction_type = 'reflectance'
+					elif (spar['FIX-MOVE'].split('-')[0]).strip()=='fixed': 
+						if parameters['VERBOSE']==True: logger.info(' fixed target; doing standard telluric correction and flux calibration')
+						correction_type = 'A0 V'
 # raise error if B or V are nan - only an issue for A0V correction
-					if str(standard_data['bmag'])=='nan' or str(standard_data['vmag'])=='nan': 
-						raise ValueError('One of the B = {:.2f} or V = {:.2f} magnitude of {} is nan; please correct the driver file'.format(standard_data['bmag'],standard_data['vmag'],standard_data['id']))
-				else: 
-					if parameters['VERBOSE']==True: logger.warning('\nTarget type {} not recognized, skipping flux/telluric correction'.format(spar['TARGET_TYPE'].split('-')[0]))			
-					continue
+						if str(standard_data['bmag'])=='nan' or str(standard_data['vmag'])=='nan': 
+							logger.error('One of the B = {:.2f} or V = {:.2f} magnitude of {} is nan; please correct the driver file'.format(standard_data['bmag'],standard_data['vmag'],standard_data['id']))
+					else: 
+						if parameters['VERBOSE']==True: logger.warning(' Target type {} not recognized, skipping flux/telluric correction'.format(spar['TARGET_TYPE'].split('-')[0]))			
+						continue
 
 # NOTE: NEED TO PARAMETERIZE DEFAULTS FOR WRITE TELLURIC AND WRITE MODEL
 #				print(objfile,stdfile,standard_data,tellfile,outfile,correction_type)
-				ps.telluric.telluric(
-					objfile,stdfile,
-					standard_data,
-					tellfile,
-					outfile,
-					correction_type=correction_type,
-					write_model_spectra=True,
-					qa_show=False,
-					qa_write=True,
-					verbose=parameters['VERBOSE'])
-
-# Telluric calibrate all individual files
-				if spar['TARGET_INDIVIDUAL']==True and spar['IMCOMBINE']==False and os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(tellfile))):
-					ps.telluric.correct_spectra(
-						[spar['SPECTRA_FILE_PREFIX'],spar['TARGET_FILES']],
-						'{}.fits'.format(tellfile),
-						spar['CALIBRATED_FILE_PREFIX'],
+					ps.telluric.telluric(
+						objfile,
+						stdfile,
+						standard_data,
+						tellfile,
+						outfile,
+						correction_type=correction_type,
+						write_model_spectra=True,
+						qa_show=False,
 						qa_write=True,
 						verbose=parameters['VERBOSE'])
-				elif parameters['VERBOSE']==True and spar['TARGET_INDIVIDUAL']==True: 
-					logger.info('\nNot applying flux calibration to individual files {}; check for telluric file {}'.format(tsuf,os.path.join(spar['PROC_FOLDER'],tellfile)))
-				else: pass
+
+# Calibrate all individual files
+					if spar['INDIVIDUAL']==True and spar['IMCOMBINE']==False and os.path.exists(os.path.join(parameters['PROC_FOLDER'],'{}.fits'.format(tellfile))):
+						ps.telluric.correct_spectra(
+							[parameters['SPECTRA_FILE_PREFIX'],spar['FILES']],
+							'{}.fits'.format(tellfile),
+							parameters['CALIBRATED_FILE_PREFIX'],
+							qa_write=True,
+							verbose=parameters['VERBOSE'])
+					elif parameters['VERBOSE']==True and spar['INDIVIDUAL']==True: 
+						logger.info('\nNot applying flux calibration to individual files {}; check for telluric file {}'.format(tsuf,os.path.join(parameters['PROC_FOLDER'],tellfile)))
+					else: pass
 					# indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
 					# fnums =  extract_filestring(spar['TARGET_FILES'],'index')
 					# fnumstr = ''
@@ -2915,39 +2520,68 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 					# 	else: logging.info('WARNING: could not find file {}, not conducting telluric calibration'.format(os.path.basename(file)))
 
 
+# make post-cal qa page
+	if parameters['QA_CONTINUOUS']==True: 
+		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
+		if parameters['VERBOSE']==True: logger.info(' QA page update with calibrated spectra')
+
 
 #####################
 ## MERGING SXD/LXD ##
 #####################
 
 	if parameters['MERGE']==True:
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
+
+		x = 'TARGETS'
+		if x in list(parameters.keys()):
+			if len(parameters[x]['FILES'])==0: logger.warning('No {} files to calibrate'.format((x[-1]).lower()))
+			for i,fset in enumerate(parameters[x]['FILES']):
+				spar = {}
+				for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+				for k in list(STANDARD_PARAMETERS_REQUIRED.keys()):
+					if k not in list(spar.keys()): spar[k] = STANDARD_PARAMETERS_REQUIRED[k]
+				for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+					if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
+
 
 # DO COMBINED FILES
-			if spar['MODE'] not in ['Prism','LowRes15']:
-				if parameters['VERBOSE']==True: logger.info('\nMerging orders for {}'.format(spar['TARGET_NAME']))
+				if spar['MODE'] not in ['Prism','LowRes15']:
+					if parameters['VERBOSE']==True: logger.info(' Merging orders for {}'.format(spar['NAME']))
 
-				tmp = re.split('[,-]',spar['TARGET_FILES'])
-				fsuf = '{}-{}'.format(tmp[0],tmp[-1])
-				infile = '{}{}.fits'.format(spar['CALIBRATED_FILE_PREFIX'],fsuf)
-				outfile = '{}{}'.format(spar['MERGED-ORDERS_FILE_PREFIX'],fsuf)
+					tmp = re.split('[,-]',spar['FILES'])
+					fsuf = '{}-{}'.format(tmp[0],tmp[-1])
+					infile = '{}{}.fits'.format(parameters['CALIBRATED_FILE_PREFIX'],fsuf)
+					outfile = '{}{}'.format(parameters['MERGED-ORDERS_FILE_PREFIX'],fsuf)
 
-				ps.merge.merge(infile,outfile,qa_show=False,qa_write=True,verbose=parameters['VERBOSE'])
+					ps.merge.merge(
+						infile,
+						outfile,
+						qa_show=False,
+						qa_write=True,
+						verbose=parameters['VERBOSE'])
 
 # DO INDIVIDUAL FILES
-				if spar['TARGET_INDIVIDUAL']==True:
-					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['CALIBRATED_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-					fnums =  extract_filestring(spar['TARGET_FILES'],'index')
-					fnumstr = ''
-					for nnn in fnums:
-						infile = make_full_path('', [nnn], indexinfo=indexinfo,exist=False)[0]
-						if os.path.exists(os.path.join(spar['PROC_FOLDER'],infile))==True: 
-							outfile = infile.replace(spar['CALIBRATED_FILE_PREFIX'],spar['MERGED-ORDERS_FILE_PREFIX']).replace('.fits','')
-							ps.merge.merge(infile,outfile,qa_show=False,qa_write=False,verbose=parameters['VERBOSE'])
-						else: logger.warning(' Could not find file {}, not conducting merging'.format(os.path.basename(infile)))
+					if spar['INDIVIDUAL']==True:
+						indexinfo = {'nint': setup.state['nint'], 'prefix': parameters['CALIBRATED_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+						fnums =  extract_filestring(spar['FILES'],'index')
+						fnumstr = ''
+						for nnn in fnums:
+							infile = make_full_path('', [nnn], indexinfo=indexinfo,exist=False)[0]
+							if os.path.exists(os.path.join(parameters['PROC_FOLDER'],infile))==True: 
+								outfile = infile.replace(parameters['CALIBRATED_FILE_PREFIX'],parameters['MERGED-ORDERS_FILE_PREFIX']).replace('.fits','')
+								ps.merge.merge(
+									infile,
+									outfile,
+									qa_show=False,
+									qa_write=False,
+									verbose=parameters['VERBOSE'])
+							else: logger.warning(' Could not find file {}, not conducting merging'.format(os.path.basename(infile)))
+
+
+# make post-cal qa page
+	if parameters['QA_CONTINUOUS']==True: 
+		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
+		if parameters['VERBOSE']==True: logger.info(' QA page update with merged SXD spectra')
 
 
 ##################
@@ -2955,108 +2589,115 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 ##################
 
 	if parameters['RENAME']==True:
-		for k in scikeys:
-			spar = parameters[k]
-			for kk in bkeys:
-				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
+
+		x = 'TARGETS'
+		if x in list(parameters.keys()):
+			if len(parameters[x]['FILES'])==0: logger.warning('No {} files to calibrate'.format((x[-1]).lower()))
+			for i,fset in enumerate(parameters[x]['FILES']):
+				spar = {}
+				for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
+				for k in list(STANDARD_PARAMETERS_REQUIRED.keys()):
+					if k not in list(spar.keys()): spar[k] = STANDARD_PARAMETERS_REQUIRED[k]
+				for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+					if k not in list(spar.keys()): spar[k] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
 
 # fix for distributed file list
-			tmp = re.split('[,-]',spar['TARGET_FILES'])
-			tsuf = '{}-{}'.format(tmp[0],tmp[-1])
-			name=spar['TARGET_NAME']
-			for x in [' ','_','/']: name=name.replace(x,'-')
-			for x in [',',':',';','.']: name=name.replace(x,'')
-			date = formatDate(spar['UT_DATE'])
+				tmp = re.split('[,-]',spar['FILES'])
+				tsuf = '{}-{}'.format(tmp[0],tmp[-1])
+				name=spar['NAME']
+				for k in [' ','_','/']: name=name.replace(k,'-')
+				for k in [',',':',';','.']: name=name.replace(k,'')
+				date = formatDate(parameters['UT_DATE'])
 
 # calibrated and combined data
-			infile = '{}{}.fits'.format(spar['CALIBRATED_FILE_PREFIX'],tsuf)
-			if os.path.exists(os.path.join(spar['PROC_FOLDER'],infile))==True:
-				outfile = '{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf)
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile))	
-				else:
-					shutil.copy2(os.path.join(spar['PROC_FOLDER'],infile),os.path.join(spar['PROC_FOLDER'],outfile))
-					if parameters['VERBOSE']==True: logger.info(' Copied {} to {} in {}'.format(infile,outfile,spar['PROC_FOLDER']))
-# QA CSV file
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile.replace('.fits','.csv')))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
-				else:
-					sp,_ = read_spectra_fits(os.path.join(spar['PROC_FOLDER'],outfile))
-					np.savetxt(os.path.join(spar['PROC_FOLDER'],outfile.replace('.fits','.csv')),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
-					if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
-# copy QA files
-				qafold = spar['QA_FOLDER']
-				qainfile = '{}{}{}'.format(spar['CALIBRATED_FILE_PREFIX'],tsuf,parameters['PLOT_TYPE'])
-				qainfull = os.path.join(qafold,qainfile)
-				if os.path.exists(qainfull)==False:
-					qafold = os.path.join(qafold,QA_IMAGE_FOLDER)
-					qainfull = os.path.join(qafold,qainfile)
-				if os.path.exists(qainfull)==True:
-					qaoutfile = '{}-{}_{}_{}_{}_{}{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,parameters['PLOT_TYPE'])
-					qaoutfull = os.path.join(qafold,qaoutfile)
-					shutil.copy2(qainfull,qaoutfull)
-					if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(qainfull,qaoutfull))
-			else: logger.warning(' Could not find calibrated file {} in {}, skipping renaming'.format(infile,spar['PROC_FOLDER']))
+				infile = '{}{}.fits'.format(parameters['CALIBRATED_FILE_PREFIX'],tsuf)
+				if os.path.exists(os.path.join(parameters['PROC_FOLDER'],infile))==True:
+					outfile = '{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf)
+					if os.path.exists(os.path.join(parameters['PROC_FOLDER'],outfile))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile))	
+					else:
+						shutil.copy2(os.path.join(parameters['PROC_FOLDER'],infile),os.path.join(parameters['PROC_FOLDER'],outfile))
+						if parameters['VERBOSE']==True: logger.info(' Copied {} to {} in {}'.format(infile,outfile,parameters['PROC_FOLDER']))
+	# QA CSV file
+					if os.path.exists(os.path.join(parameters['PROC_FOLDER'],outfile.replace('.fits','.csv')))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
+					else:
+						sp,_ = read_spectra_fits(os.path.join(parameters['PROC_FOLDER'],outfile))
+						np.savetxt(os.path.join(parameters['PROC_FOLDER'],outfile.replace('.fits','.csv')),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
+						if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+# copy QA files - skipping
+				# qafold = parameters['QA_FOLDER']
+				# qainfile = '{}{}{}'.format(parameters['CALIBRATED_FILE_PREFIX'],tsuf,parameters['PLOT_TYPE'])
+				# qainfull = os.path.join(qafold,qainfile)
+				# if os.path.exists(qainfull)==False:
+				# 	qafold = os.path.join(qafold,QA_IMAGE_FOLDER)
+				# 	qainfull = os.path.join(qafold,qainfile)
+				# if os.path.exists(qainfull)==True:
+				# 	qaoutfile = '{}-{}_{}_{}_{}_{}{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,parameters['PLOT_TYPE'])
+				# 	qaoutfull = os.path.join(qafold,qaoutfile)
+				# 	shutil.copy2(qainfull,qaoutfull)
+				# 	if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(qainfull,qaoutfull))
+				else: logger.warning(' Could not find calibrated file {} in {}, skipping renaming'.format(infile,spar['PROC_FOLDER']))
 
 # merged and combined data
-			infile = '{}{}.fits'.format(spar['MERGED-ORDERS_FILE_PREFIX'],tsuf)
-			if os.path.exists(os.path.join(spar['PROC_FOLDER'],infile))==True:
-				outfile = '{}-{}_{}_{}_{}_{}-{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,spar['MERGED-ORDERS_FILE_SUFFIX'])
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile))	
-				else:
-					shutil.copy2(os.path.join(spar['PROC_FOLDER'],infile),os.path.join(spar['PROC_FOLDER'],outfile))
-					if parameters['VERBOSE']==True: logger.info(' Copied {} to {} in {}'.format(infile,outfile,spar['PROC_FOLDER']))
-# CSV file
-				if os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile.replace('.fits','.csv')))==True and parameters['OVERWRITE']==False:
-					if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
-				else:
-					sp,_ = read_spectra_fits(os.path.join(spar['PROC_FOLDER'],outfile))
-					np.savetxt(os.path.join(spar['PROC_FOLDER'],outfile.replace('.fits','.csv')),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
-					if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
-# copy QA files
-				qafold = spar['QA_FOLDER']
-				qainfile = '{}{}{}'.format(spar['MERGED-ORDERS_FILE_PREFIX'],tsuf,parameters['PLOT_TYPE'])
-				qainfull = os.path.join(qafold,qainfile)
-				if os.path.exists(qainfull)==False:
-					qafold = os.path.join(qafold,QA_IMAGE_FOLDER)
-					qainfull = os.path.join(qafold,qainfile)
-				if os.path.exists(qainfull)==True:
-					qaoutfile = '{}-{}_{}_{}_{}_{}-{}{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,spar['MERGED-ORDERS_FILE_SUFFIX'],parameters['PLOT_TYPE'])
-					qaoutfull = os.path.join(qafold,qaoutfile)
-					shutil.copy2(qainfull,qaoutfull)
-					if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(qainfull,qaoutfull))
-			else: logger.warning(' Could not find merged file {} in {}, skipping renaming'.format(infile,spar['PROC_FOLDER']))
+				infile = '{}{}.fits'.format(parameters['MERGED-ORDERS_FILE_PREFIX'],tsuf)
+				if os.path.exists(os.path.join(parameters['PROC_FOLDER'],infile))==True:
+					outfile = '{}-{}_{}_{}_{}_{}-{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,parameters['MERGED-ORDERS_FILE_SUFFIX'])
+					if os.path.exists(os.path.join(parameters['PROC_FOLDER'],outfile))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile))	
+					else:
+						shutil.copy2(os.path.join(parameters['PROC_FOLDER'],infile),os.path.join(parameters['PROC_FOLDER'],outfile))
+						if parameters['VERBOSE']==True: logger.info(' Copied {} to {} in {}'.format(infile,outfile,parameters['PROC_FOLDER']))
+	# CSV file
+					if os.path.exists(os.path.join(parameters['PROC_FOLDER'],outfile.replace('.fits','.csv')))==True and parameters['OVERWRITE']==False:
+						if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
+					else:
+						sp,_ = read_spectra_fits(os.path.join(parameters['PROC_FOLDER'],outfile))
+						np.savetxt(os.path.join(parameters['PROC_FOLDER'],outfile.replace('.fits','.csv')),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
+						if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+	# copy QA files -skipping
+					# qafold = spar['QA_FOLDER']
+					# qainfile = '{}{}{}'.format(spar['MERGED-ORDERS_FILE_PREFIX'],tsuf,parameters['PLOT_TYPE'])
+					# qainfull = os.path.join(qafold,qainfile)
+					# if os.path.exists(qainfull)==False:
+					# 	qafold = os.path.join(qafold,QA_IMAGE_FOLDER)
+					# 	qainfull = os.path.join(qafold,qainfile)
+					# if os.path.exists(qainfull)==True:
+					# 	qaoutfile = '{}-{}_{}_{}_{}_{}-{}{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],tsuf,spar['MERGED-ORDERS_FILE_SUFFIX'],parameters['PLOT_TYPE'])
+					# 	qaoutfull = os.path.join(qafold,qaoutfile)
+					# 	shutil.copy2(qainfull,qaoutfull)
+					# 	if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(qainfull,qaoutfull))
+				else: logger.warning(' Could not find merged file {} in {}, skipping renaming'.format(infile,parameters['PROC_FOLDER']))
 
 
 # DO INDIVIDUAL FILES
-			if spar['TARGET_INDIVIDUAL']==True:
+				if spar['INDIVIDUAL']==True:
 # calibrated data
-				indexinfo = {'nint': setup.state['nint'], 'prefix': spar['CALIBRATED_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-				fnums =  extract_filestring(spar['TARGET_FILES'],'index')
-				fnumstr = ''
-				for nnn in fnums:
-					infile = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-					if os.path.exists(infile)==True:
-						indexinfo = {'nint': setup.state['nint'], 'prefix': '{}-{}_{}_{}_{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM']), 'suffix': '', 'extension': '.fits'}
-						outfile = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-#						outfile = os.path.join(spar['PROC_FOLDER'],'{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],nnn))
-						if os.path.exists(outfile)==True and parameters['OVERWRITE']==False:
-							if parameters['VERBOSE']==True: logger.info(' {} already created, skipping renaming (use --overwrite option to remake)'.format(os.path.basename(outfile)))
-						else:
-							shutil.copy2(infile,outfile)
-							if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(os.path.basename(infile),os.path.basename(outfile)))
+					indexinfo = {'nint': setup.state['nint'], 'prefix': parameters['CALIBRATED_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+					fnums =  extract_filestring(spar['FILES'],'index')
+					fnumstr = ''
+					for nnn in fnums:
+						infile = make_full_path(parameters['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+						if os.path.exists(infile)==True:
+							indexinfo = {'nint': setup.state['nint'], 'prefix': '{}-{}_{}_{}_{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM']), 'suffix': '', 'extension': '.fits'}
+							outfile = make_full_path(parameters['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+	#						outfile = os.path.join(spar['PROC_FOLDER'],'{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],nnn))
+							if os.path.exists(outfile)==True and parameters['OVERWRITE']==False:
+								if parameters['VERBOSE']==True: logger.info(' {} already created, skipping renaming (use --overwrite option to remake)'.format(os.path.basename(outfile)))
+							else:
+								shutil.copy2(infile,outfile)
+								if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(os.path.basename(infile),os.path.basename(outfile)))
 # CSV file
 # NOTE: THIS MAY NOT BE SAVING MULTIORDER CORRECTLY
-						if os.path.exists(outfile.replace('.fits','.csv'))==True and parameters['OVERWRITE']==False:
-							if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
-						else:
-							sp,_ = read_spectra_fits(outfile)
-							np.savetxt(outfile.replace('.fits','.csv'),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
-							if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+							if os.path.exists(outfile.replace('.fits','.csv'))==True and parameters['OVERWRITE']==False:
+								if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
 							else:
-								if parameters['VERBOSE']==True: logger.info(' Individual calibrated file {} does not exist, skipping renaming'.format(os.path.basename(infile)))
-					else: logger.warning(' Could not find individual calibrated file {}, skipping renaming'.format(infile))
+								sp,_ = read_spectra_fits(outfile)
+								np.savetxt(outfile.replace('.fits','.csv'),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
+								if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+								else:
+									if parameters['VERBOSE']==True: logger.info(' Individual calibrated file {} does not exist, skipping renaming'.format(os.path.basename(infile)))
+						else: logger.warning(' Could not find individual calibrated file {}, skipping renaming'.format(infile))
 
 # copy QA files - NOT CURRENTLY SAVING SO SKIPPING
 					# qafold = setup.state['qa_path']
@@ -3072,31 +2713,38 @@ def batchReduce(parameters,verbose=ERROR_CHECKING):
 					# 	if parameters['VERBOSE']==True: logging.info(' Copied {} to {}'.format(qainfull,qaoutfull))
 
 # merged data
-				indexinfo = {'nint': setup.state['nint'], 'prefix': spar['MERGED-ORDERS_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
-				fnums =  extract_filestring(spar['TARGET_FILES'],'index')
-				fnumstr = ''
-				for nnn in fnums:
-					infile = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-					if os.path.exists(infile)==True:
-						indexinfo = {'nint': setup.state['nint'], 'prefix': '{}-{}_{}_{}_{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM']), 'suffix': spar['MERGED-ORDERS_FILE_SUFFIX'], 'extension': '.fits'}
-						outfile = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
-#						outfile = os.path.join(spar['PROC_FOLDER'],'{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],nnn))
-						if os.path.exists(outfile)==True and parameters['OVERWRITE']==False:
-							if parameters['VERBOSE']==True: logger.info(' {} already created, skipping renaming (use --overwrite option to remake)'.format(os.path.basename(outfile)))
-						else:
-							shutil.copy2(infile,outfile)
-							if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(os.path.basename(infile),os.path.basename(outfile)))
+					indexinfo = {'nint': setup.state['nint'], 'prefix': parameters['MERGED-ORDERS_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+					fnums =  extract_filestring(spar['FILES'],'index')
+					fnumstr = ''
+					for nnn in fnums:
+						infile = make_full_path(parameters['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+						if os.path.exists(infile)==True:
+							indexinfo = {'nint': setup.state['nint'], 'prefix': '{}-{}_{}_{}_{}'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM']), 'suffix': parameters['MERGED-ORDERS_FILE_SUFFIX'], 'extension': '.fits'}
+							outfile = make_full_path(parameters['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+	#						outfile = os.path.join(spar['PROC_FOLDER'],'{}-{}_{}_{}_{}_{}.fits'.format(parameters['INSTRUMENT'],spar['MODE'].lower(),name,date,parameters['PROGRAM'],nnn))
+							if os.path.exists(outfile)==True and parameters['OVERWRITE']==False:
+								if parameters['VERBOSE']==True: logger.info(' {} already created, skipping renaming (use --overwrite option to remake)'.format(os.path.basename(outfile)))
+							else:
+								shutil.copy2(infile,outfile)
+								if parameters['VERBOSE']==True: logger.info(' Copied {} to {}'.format(os.path.basename(infile),os.path.basename(outfile)))
 # CSV file
 # NOTE: THIS MAY NOT BE SAVING MULTIORDER CORRECTLY
-						if os.path.exists(outfile.replace('.fits','.csv'))==True and parameters['OVERWRITE']==False:
-							if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
-						else:
-							sp,_ = read_spectra_fits(outfile)
-							np.savetxt(outfile.replace('.fits','.csv'),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
-							if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+							if os.path.exists(outfile.replace('.fits','.csv'))==True and parameters['OVERWRITE']==False:
+								if parameters['VERBOSE']==True: logger.info(' {} already created, skipping (use --overwrite option to remake)'.format(outfile.replace('.fits','.csv')))
 							else:
-								if parameters['VERBOSE']==True: logger.info(' Individual calibrated file {} does not exist, skipping renaming'.format(os.path.basename(infile)))
-					else: logger.warning(' WARNING: could not find individual merged file {}, skipping renaming'.format(infile))
+								sp,_ = read_spectra_fits(outfile)
+								np.savetxt(outfile.replace('.fits','.csv'),sp[0][:3].transpose(),header='wave,flux,unc',delimiter=',')
+								if parameters['VERBOSE']==True: logger.info(' wrote out csv file {}'.format(outfile.replace('.fits','.csv')))
+								else:
+									if parameters['VERBOSE']==True: logger.info(' Individual calibrated file {} does not exist, skipping renaming'.format(os.path.basename(infile)))
+						else: logger.warning(' WARNING: could not find individual merged file {}, skipping renaming'.format(infile))
+
+
+# make post-cal qa page
+	if parameters['QA_CONTINUOUS']==True: 
+		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
+		if parameters['VERBOSE']==True: logger.info(' QA page update with final spectra')
+
 
 
 # END OF BATCH
@@ -3794,3 +3442,225 @@ if __name__ == '__main__':
 
 
 
+
+
+# 	bkeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x,list(parameters.keys())))
+# 	scikeys = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x,list(parameters.keys())))
+# 	if len(scikeys)==0: 
+# 		if parameters['VERBOSE']==True: logger.warning('No science files to reduce')
+# 		return
+
+# ### EXTRACTION ###
+# 	if parameters['EXTRACT']==True:
+# 		for k in scikeys:
+# 			spar = parameters[k]
+# 			for kk in bkeys:
+# 				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
+
+# ### DO FLUX STANDARDS FIRST ####
+# 			naps = spar['STD_NAPS']
+# 			if spar['STD_REDUCTION_MODE'] not in ['A-B']: naps = 1
+# 			if spar['STD_APERTURE_METHOD']=='auto':
+# 				aperture_find = [spar['STD_APERTURE_METHOD'],naps]
+# 			else:
+# 				aperture_find = [spar['STD_APERTURE_METHOD'],spar['STD_APERTURE_POSITIONS']]
+
+# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+# 			fnums = extract_filestring(spar['STD_FILES'],'index')
+# 			nim = 2
+# 			if spar['STD_REDUCTION_MODE'] in ['A']: nim = 1
+
+
+
+# # loop through each pair of images
+# 			nloop = int(len(fnums)/nim)
+# 			for loop in range(nloop):
+# 				files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
+
+# # check if first file of pair is present - skip if not overwriting
+# 				if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
+# 					if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
+# 				else:
+# 					fnum = '{}'.format(fnums[loop*nim])
+# 					if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
+# 					if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
+
+# # now do the full extract
+# 					ps.extract.extract(spar['STD_REDUCTION_MODE'],
+# 						[spar['STD_PREFIX'],fnum], # do just a pair
+# #						[spar['STD_PREFIX'],spar['STD_FILES']], # do all pairs
+# 						spar['STD_FLAT_FILE'],
+# 						spar['STD_WAVECAL_FILE'],
+# 						aperture_find,
+# 						spar['STD_APERTURE'],
+# 						linearity_correction=True, # default, may not to make variable
+# 						output_prefix=spar['SPECTRA_FILE_PREFIX'],
+# 						write_rectified_orders=False, # default, may not to make variable
+# 						aperture_signs=None, # default, may not to make variable
+# 						include_orders=spar['STD_ORDERS'],
+# 						bg_annulus=[spar['STD_BACKGROUND_RADIUS'],spar['STD_BACKGROUND_WIDTH']],
+# 						fix_badpixels=False, # default, may not to make variable
+# 						psf_radius=spar['STD_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
+# 						detector_info={'correct_bias':True},
+# 						flat_field=True, # default, may not to make variable
+# 						verbose=parameters['VERBOSE'],
+# 						)
+
+
+
+# ### DO SCIENCE TARGETS NEXT ####
+# 		for k in scikeys:
+# 			spar = parameters[k]
+# 			for kk in bkeys:
+# 				if kk not in list(spar.keys()): spar[kk] = parameters[kk]
+
+# 			naps = spar['TARGET_NAPS']
+# 			if spar['TARGET_REDUCTION_MODE'].upper() not in ['A-B']: naps = 1
+# 			if spar['TARGET_REDUCTION_MODE'].upper() in ['A-SKY']: spar['TARGET_REDUCTION_MODE'] = 'A-B'
+# 			if spar['TARGET_APERTURE_METHOD']=='auto':
+# 				aperture_find = [spar['TARGET_APERTURE_METHOD'],naps]
+# 			else:
+# 				aperture_find = [spar['TARGET_APERTURE_METHOD'],spar['TARGET_APERTURE_POSITIONS']]
+
+# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+# 			fnums = extract_filestring(spar['TARGET_FILES'],'index')
+# 			nim = 2
+# 			if spar['TARGET_REDUCTION_MODE'].upper() in ['A']: nim = 1
+
+# # combine images first if called for
+# 			if spar['IMCOMBINE']==True:
+# 				tmp = re.split('[,-]',spar['TARGET_FILES'])
+# 				fsuf = '{}-{}'.format(tmp[0],tmp[-1])
+# 				outfile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
+# 				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
+# 					if parameters['VERBOSE']==True: logger.info(' Combined image {}.fits already created (use --overwrite option to recreate)'.format(outfile))
+# 				else:
+# 					ps.extract.combine_images(
+# 						[spar['TARGET_PREFIX'],spar['TARGET_FILES']],
+# 						output_fileroot=outfile,
+# 						beam_mode='A-B',
+# 						flatfield=False,
+# 						flatfield_filename=spar['STD_FLAT_FILE'],
+# 						verbose=parameters['VERBOSE'],
+# 					)
+
+# # extract combined images
+# 				infile = '{}{}'.format(spar['COMBINED_IMAGE_FILE_PREFIX'],fsuf)
+# 				outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
+# 				if os.path.exists(os.path.join(spar['PROC_FOLDER'],'{}.fits'.format(outfile)))==True and parameters['OVERWRITE']==False:
+# 					if parameters['VERBOSE']==True: logger.info(' Extracted spectrum {}.fits already created (use --overwrite option to reextract)'.format(outfile))
+# 				else:
+# 					ps.extract.extract(
+# 						'A',
+# 						'{}.fits'.format(infile),
+# 						spar['TARGET_FLAT_FILE'],
+# 						spar['TARGET_WAVECAL_FILE'],
+# 						aperture_find,
+# 						spar['TARGET_APERTURE'],
+# 						load_directory='proc',
+# 						linearity_correction=True, # default, may not to make variable
+# 						output_filenames=[outfile],
+# #						output_prefix=spar['SPECTRA_FILE_PREFIX'],
+# 						write_rectified_orders=True, # default, may not to make variable
+# 						aperture_signs=None, # default, may not to make variable
+# 						include_orders=spar['TARGET_ORDERS'],
+# 						bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
+# 						fix_badpixels=False, # default, may not to make variable
+# 						psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
+# 						detector_info={'correct_bias':True},
+# 						flat_field=True, # default, may not to make variable
+# 						qa_write=True, # default, may not to make variable
+# 						verbose=parameters['VERBOSE'],
+# 					) 
+
+# 			else:
+# # loop through each pair of images
+# 				nloop = int(len(fnums)/nim)
+# 				for loop in range(nloop):
+# 					files = make_full_path(spar['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
+# # check if first file of pair is present - skip if not overwriting
+# 					if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
+# 						if parameters['VERBOSE']==True: logger.info(' {} already created; skipping set {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+1]))
+# 					else:
+# 						fnum = '{}'.format(fnums[loop*nim])
+# 						if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
+# 						if parameters['VERBOSE']==True: logger.info(' Extracting files {}'.format(fnum))
+
+# # if doing qa check - first do subtraction and aperture trace only
+# 						if parameters['QA_CONTINUOUS']==True:
+# 							ps.extract.extract(
+# 								spar['TARGET_REDUCTION_MODE'],
+# 								[spar['TARGET_PREFIX'],fnum], # do just a pair
+# 								spar['TARGET_FLAT_FILE'],
+# 								spar['TARGET_WAVECAL_FILE'],
+# 								aperture_find,
+# 								spar['TARGET_APERTURE'],
+# 								linearity_correction=True, # default, may not to make variable
+# 								detector_info={'correct_bias':True},
+# 								flat_field=True, # default, may not to make variable
+# 								noextract=True,
+# 								verbose=parameters['VERBOSE'],
+# 								)						
+# 							qa.makeQApage(parameters['DRIVER_FILE'],parameters['LOG_FILE'],verbose=verbose)
+
+# # now do the full extract
+
+# 						ps.extract.extract(
+# 							spar['TARGET_REDUCTION_MODE'],
+# 							[spar['TARGET_PREFIX'],fnum], # do just a pair
+# 							spar['TARGET_FLAT_FILE'],
+# 							spar['TARGET_WAVECAL_FILE'],
+# 							aperture_find,
+# 							spar['TARGET_APERTURE'],
+# 							linearity_correction=True, # default, may not to make variable
+# 							output_prefix=spar['SPECTRA_FILE_PREFIX'],
+# 							write_rectified_orders=False, # default, may not to make variable
+# 							aperture_signs=None, # default, may not to make variable
+# 							include_orders=spar['TARGET_ORDERS'],
+# 							bg_annulus=[spar['TARGET_BACKGROUND_RADIUS'],spar['TARGET_BACKGROUND_WIDTH']],
+# 							fix_badpixels=False, # default, may not to make variable
+# 							psf_radius=spar['TARGET_PSF_RADIUS'], # note: None ==> not optimal extraction, may need to be updated
+# 							detector_info={'correct_bias':True},
+# 							flat_field=True, # default, may not to make variable
+# 							verbose=parameters['VERBOSE'],
+# 							)				
+
+
+
+
+### FLUX CAL ###
+
+# # fix for distributed file list
+# 			tmp = re.split('[,-]',spar['STD_FILES'])
+# 			fsuf = '{}-{}'.format(tmp[0],tmp[-1])
+# 			outfile = '{}{}'.format(spar['COMBINED_SPECTRA_FILE_PREFIX'],fsuf)
+
+# 			indexinfo = {'nint': setup.state['nint'], 'prefix': spar['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
+# 			fnums =  extract_filestring(spar['STD_FILES'],'index')
+# 			fnumstr = ''
+# # check that all input files are present - skip any they are missing with a warning
+# 			for nnn in fnums:
+# 				file = make_full_path(spar['PROC_FOLDER'], [nnn], indexinfo=indexinfo,exist=False)[0]
+# 				if os.path.exists(file)==True: 
+# 					fnumstr+='{},'.format(int(nnn))
+# 				else: logger.warning(' Could not find file {}, not including in combine'.format(os.path.basename(file)))
+# # no files - skip
+# 			if fnumstr=='': 
+# 				if parameters['VERBOSE']==True: logger.info(' No files available to combine; skipping {}'.format(fsuf))
+
+# # check if combined file is present - skip if not overwriting
+# 			elif os.path.exists(os.path.join(spar['PROC_FOLDER'],outfile+'.fits'))==True and parameters['OVERWRITE']==False:
+# 				if parameters['VERBOSE']==True: logger.info(' {}.fits already created, skipping (use --overwrite option to remake)'.format(outfile))
+# # combine
+# 			else:		
+# 				fnumstr=fnumstr[:-1]
+# 				ps.combine.combine(
+# 					[spar['SPECTRA_FILE_PREFIX'],fnumstr],
+# 					outfile,
+# #					correct_spectral_shape=False,
+# 					scale_spectra=True,
+# 					scale_order=spar['STD_SCALE_ORDER'],
+# 					scale_wavelengthrange=spar['STD_SCALE_WAVELENGTH_RANGE'],
+# 					qa_write=True,
+# 					verbose=parameters['VERBOSE'],
+# 				)
