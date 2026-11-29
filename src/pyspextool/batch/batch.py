@@ -61,6 +61,7 @@ from pyspextool.io.files import extract_filestring,make_full_path
 from pyspextool.io.read_spectra_fits import read_spectra_fits
 from pyspextool.utils.arrays import numberList
 from pyspextool.io.simbad_mirrors import simbad_available
+from pyspextool.pyspextoolerror import pySpextoolError
 
 VERSION = '2026 Nov 28'
 
@@ -194,6 +195,7 @@ TARGET_PARAMETERS_REQUIRED = {
 # OLD DRIVER FORMAT
 # these are required parameters for target-calibration sequences
 # kept for backwards capability
+OLD_KEY = 'OBS_SET'
 OBSERVATION_PARAMETERS_REQUIRED = {
 	'KEY': 'OBS_SET',
 	'MODE': 'SXD',
@@ -775,7 +777,7 @@ def organizeIRSA(folder,expand=IRSA_FOLDER,outfolder='',verbose=ERROR_CHECKING,m
 	fits_files = [os.path.basename(f) for f in fits_paths]
 # first check
 	if fits_files[0][:len(IRSA_PREFIX)]!=IRSA_PREFIX:
-		raise ValueError("ERROR: IRSA archive file prefix {} not found with first file".format(IRSA_PREFIX))
+		raise pySpextoolError("ERROR: IRSA archive file prefix {} not found with first file".format(IRSA_PREFIX))
 
 
 # define folders based on program number and date based on typical fits file name
@@ -867,7 +869,7 @@ def processFolder(folder,verbose=False):
 	'''
 # error checking folder 
 	if os.path.isdir(folder) == False: 
-		raise ValueError('Cannot folder find {}'.format(folder))
+		raise pySpextoolError('Cannot folder find {}'.format(folder))
 	if folder[-1] != '/': folder=folder+'/'
 
 # read in files, with accounting for .gz files
@@ -877,57 +879,65 @@ def processFolder(folder,verbose=False):
 		files = glob.glob(folder+'/*.fits.gz')
 		gzflag = 1
 	if len(files) == 0: 
-		raise ValueError('Cannot find any .fits data files in {}'.format(folder))
-
-# generate pandas data frame
-	dp = pd.DataFrame()
-	dp['FILE'] = [os.path.basename(f) for f in files]
-	for k in list(HEADER_DATA.keys()): dp[k] = ['']*len(dp)
+		raise pySpextoolError('Cannot find any .fits data files in {}'.format(folder))
 
 # run through each file header and populate the dataframe
+	hpar = {}
+	for k in list(HEADER_DATA.keys()): hpar[k] = []
+	hpar['FILE'] = []
 	for i,f in enumerate(files):
+		hpar['FILE'].append(f)
 		hdu = fits.open(f,ignore_missing_end=True)
 		hdu[0].verify('silentfix')
 		header = hdu[0].header
 		hdu.close()
-		for k in list(HEADER_DATA.keys()): 
+		for k in list(HEADER_DATA.keys()):
 			ref = ''
 			for ii in HEADER_DATA[k]:
 				if ii in list(header.keys()) and ref=='': ref=ii
-			if ref!='': dp.loc[i,k] = str(header[ref])
-			if ref=='' and verbose==True and i==0:
-				logger.warning('Could not find keywords {} in file {}'.format(HEADER_DATA[k],f))
+			if ref!='': hpar[k].append(str(header[ref]))
+			else: 
+				hpar[k].append(ref)
+				if verbose==True and i==0:
+					logger.warning('Could not find keywords {} in file {}'.format(HEADER_DATA[k],f))
+# arcs/flats
+		if 'arc' in hpar['FILE'][-1]:
+			hpar['TARGET_NAME'][-1] = ARC_NAME
+			hpar['TARGET_TYPE'][-1] = 'calibration'
+		if 'flat' in hpar['FILE'][-1]: 
+			hpar['TARGET_NAME'][-1] = FLAT_NAME
+			hpar['TARGET_TYPE'][-1] = 'calibration'
+
+# generate pandas data frame
+	dp = pd.DataFrame()
+	for k in list(hpar.keys()): dp[k] = hpar[k]
+
 # update some of the mode names
-		if 'SHORTXD' in dp.loc[i,'MODE'].upper(): dp.loc[i,'MODE'] = 'SXD'
-		if 'LOWRES' in dp.loc[i,'MODE'].upper(): dp.loc[i,'MODE'] = 'Prism'		
-		if 'arc' in dp.loc[i,'FILE']: 
-			dp.loc[i,'TARGET_NAME'] = ARC_NAME
-			dp.loc[i,'TARGET_TYPE'] = 'calibration'
-		if 'flat' in dp.loc[i,'FILE']: 
-			dp.loc[i,'TARGET_NAME'] = FLAT_NAME
-			dp.loc[i,'TARGET_TYPE'] = 'calibration'
+	dp['MODE'] = ['SXD' if 'SHORTXD' in x.upper() else x for x in dp['MODE']]
+	dp['MODE'] = ['Prism' if 'LOWRES' in x.upper() else x for x in dp['MODE']]
+	for x in ['INTEGRATION','COADDS']: dp[x] = [float(k) for k in dp[x]]
+
 # set target type based on integration time
 #######
 ####### NOTE: THIS IS NOT THE BEST WAY TO DO THIS, AND PARTICULARLY NOT GOOD FOR LXD MODE; MAYBE SET AFTER SIMBAD CALL
 #######
-		if dp.loc[i,'TARGET_TYPE']=='': 
-			dp.loc[i,'TARGET_TYPE']='target'
-			if 'SXD' in dp.loc[i,'MODE'] and float(dp.loc[i,'INTEGRATION'])<=30.: dp.loc[i,'TARGET_TYPE']='standard'
-			if 'Prism' in dp.loc[i,'MODE'] and float(dp.loc[i,'INTEGRATION'])<=10.: dp.loc[i,'TARGET_TYPE']='standard'
-			if 'LXD' in dp.loc[i,'MODE'] and float(dp.loc[i,'INTEGRATION'])<5.: dp.loc[i,'TARGET_TYPE']='standard'
+
+	dp.loc[dp['TARGET_TYPE']=='','TARGET_TYPE'] = 'target'
+	dp.loc[(dp['TARGET_TYPE']=='target') & (dp['MODE']=='Prism') & (dp['INTEGRATION']<=10),'TARGET_TYPE'] = 'standard'
+	dp.loc[(dp['TARGET_TYPE']=='target') & (dp['MODE']=='SXD') & (dp['INTEGRATION']<=30),'TARGET_TYPE'] = 'standard'
+	dp.loc[(dp['TARGET_TYPE']=='target') & (dp['MODE']=='LXD') & (dp['INTEGRATION']<=5),'TARGET_TYPE'] = 'standard'
 
 # fix to coordinates
-	for k in ['RA','DEC']:
-		dp[k] = [x.strip() for x in dp[k]]
+	for k in ['RA','DEC']: dp[k] = [x.strip() for x in dp[k]]
 	for i in range(len(dp)):
-		if dp.loc[i,'DEC'][0] not in ['-','+']: dp.loc[i,'DEC'] = '+'+dp.loc[i,'DEC']
+		if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
 #		if dp.loc[i,'RA'][0]=='+': dp.loc[i,'RA'] = dp.loc[i,'RA'][1:]
 
 # generate ISO 8601 time string and sort
-	dp['DATETIME'] = [dp.loc[i,'UT_DATE']+'T'+dp.loc[i,'UT_TIME'] for i in range(len(dp))]
+	dp['DATETIME'] = [dp['UT_DATE'].iloc[i]+'T'+dp['UT_TIME'].iloc[i] for i in range(len(dp))]
 	dp['MJD'] = [Time(d,format='isot', scale='utc').mjd for d in dp['DATETIME']]
 	dp['INSTRUMENT'] = ['spex']*len(dp)
-	if dp.loc[0,'MJD']>INSTRUMENT_DATE_SHIFT: dp['INSTRUMENT'] = ['uspex']*len(dp)
+	if dp['MJD'].iloc[0]>INSTRUMENT_DATE_SHIFT: dp['INSTRUMENT'] = ['uspex']*len(dp)
 	dp.sort_values('DATETIME',inplace=True)
 	dp.reset_index(inplace=True,drop=True)
 
@@ -938,8 +948,8 @@ def processFolder(folder,verbose=False):
 	dp.loc[dp['SLIT'].isin(IGNORE_SLITS),'TARGET_TYPE'] = 'ignore'
 
 # alternate filename or shortname to replace target name if needed
-	dp['SHORTNAME'] = ['J{}{}'.format(((dp.loc[i,'RA']).replace(':','').replace('+',''))[:4],((dp.loc[i,'DEC']).replace(':',''))[:5]) for i in range(len(dp))]
-	if dp.loc[0,'INSTRUMENT']=='uspex': nint=5
+	dp['SHORTNAME'] = ['J{}{}'.format(((dp['RA'].iloc[i]).replace(':','').replace('+',''))[:4],((dp['DEC'].iloc[i]).replace(':',''))[:5]) for i in range(len(dp))]
+	if dp['INSTRUMENT'].iloc[0]=='uspex': nint=5
 	else: nint =4
 	dp['ALTNAME'] = [(x.replace('.a.fits','').replace('.b.fits','')[:-nint]).upper() for x in dp['FILE']]
 	altnames = list(set(list(dp['ALTNAME'])))
@@ -951,7 +961,7 @@ def processFolder(folder,verbose=False):
 		dps.reset_index(inplace=True)
 		if len(dps)>0:
 			for i in range(len(dps)):
-				dp.loc[dp['FILE']==dps.loc[i,'FILE'],'TARGET_NAME'] = dps.loc[i,'ALTNAME']
+				dp.loc[dp['FILE']==dps['FILE'].iloc[i],'TARGET_NAME'] = dps['ALTNAME'].iloc[i]
 
 # if standard guess was wrong, reset all standards back to targets
 	dpt = dp[dp['TARGET_TYPE']=='target']
@@ -984,19 +994,19 @@ def processFolder(folder,verbose=False):
 		dpsa.reset_index(inplace=True)
 		if len(dpsa)>1:	
 #			try:
-			pos1 = SkyCoord(dpsa.loc[0,'RA']+' '+dpsa.loc[0,'DEC'],unit=(u.hourangle, u.deg))
-			pos2 = SkyCoord(dpsa.loc[len(dpsa)-1,'RA']+' '+dpsa.loc[len(dpsa)-1,'DEC'],unit=(u.hourangle, u.deg))
+			pos1 = SkyCoord(dpsa['RA'].iloc[0]+' '+dpsa['DEC'].iloc[0],unit=(u.hourangle, u.deg))
+			pos2 = SkyCoord(dpsa['RA'].iloc[len(dpsa)-1]+' '+dpsa['DEC'].iloc[len(dpsa)-1],unit=(u.hourangle, u.deg))
 			dx = pos1.separation(pos2).to(u.arcsec)
-			time1 = Time(dpsa.loc[0,'DATETIME'],format='isot', scale='utc')
-			time2 = Time(dpsa.loc[len(dpsa)-1,'DATETIME'],format='isot', scale='utc')
+			time1 = Time(dpsa['DATETIME'].iloc[0],format='isot', scale='utc')
+			time2 = Time(dpsa['DATETIME'].iloc[len(dpsa)-1],format='isot', scale='utc')
 			dt = (time2-time1).to(u.hour)
 # very big move ==> likely failure to change name of target	
 			if dx.value > SKIP_ANGSTEP:
 				if verbose==True: logger.warning('Detected a jump of dx={:.1f} arcsec implying name change from {} failure; substituting in additional names...'.format(dx,n))
 				for jjj in range(len(dps)-1):
-					pos2 = SkyCoord(dps.loc[jjj+1,'RA']+' '+dps.loc[jjj+1,'DEC'],unit=(u.hourangle, u.deg))
+					pos2 = SkyCoord(dps['RA'].iloc[jjj+1]+' '+dps['DEC'].iloc[jjj+1],unit=(u.hourangle, u.deg))
 					if pos1.separation(pos2).to(u.arcsec).value > SKIP_ANGSTEP:
-						dp.loc[dp['FILE']==dps.loc[jjj+1,'FILE'],'TARGET_NAME'] = dps.loc[jjj+1,'ALTNAME']
+						dp.loc[dp['FILE']==dps['FILE'].iloc[jjj+1],'TARGET_NAME'] = dps['ALTNAME'].iloc[jjj+1]
 			elif dx.value > MOVING_MAXSEP or ((dx/dt).value>MOVING_ANGRATE and dt.value > MOVING_MINTIME):
 				dp.loc[dp['TARGET_NAME']==n,'FIX-MOVE'] = 'moving'
 				if verbose==True: logger.info('{}: dx={:.1f} arcsec, dt={:.2f} hr, pm={:.2f} arcsec/hr = {}'.format(n,dx,dt,dx/dt,dp.loc[dp['TARGET_NAME']==n,'FIX-MOVE']))
@@ -1009,29 +1019,29 @@ def processFolder(folder,verbose=False):
 # NOTE: in this realization we're assuming its the same program and PI for the entire folder
 # this overrules what is header
 	obs_sch = pd.read_csv(OBSERVER_SCHEDULE_FILE, usecols=['MJD START','MJD END','PROGRAM','PI'])
-	mjd = dp.loc[0,'MJD']
+	mjd = dp['MJD'].iloc[0]
 	obs_sch = obs_sch[obs_sch['MJD START']<mjd]
 	obs_sch = obs_sch[obs_sch['MJD END']>mjd]
 	obs_sch.reset_index(inplace=True)
 	if len(obs_sch)>0:
-		dp['PROGRAM'] = [obs_sch.loc[0,'PROGRAM']]*len(dp)
-		dp['OBSERVER'] = [obs_sch.loc[0,'PI']]*len(dp)
+		dp['PROGRAM'] = [obs_sch['PROGRAM'].iloc[0]]*len(dp)
+		dp['OBSERVER'] = [obs_sch['PI'].iloc[0]]*len(dp)
 
 # add in standard information based on All-sky Compiled Catalogue of 2.5 million stars, 3rd version (Kharchenko 2001)
 	dp_acc = pd.read_csv(STANDARD_ACC_FILE)
-	for x in list(ACC_COLS.keys()): dp.loc[:,x] = ['']*len(dp)
+	for x in list(ACC_COLS.keys()): dp[x] = ['']*len(dp)
 	for n in names:
 		dpsel = dp[dp['TARGET_NAME']==n]
 		dpsel.reset_index(inplace=True)
 		if len(dpsel)>0:
-			coord = SkyCoord(dpsel.loc[0,'RA']+' '+dpsel.loc[0,'DEC'],unit=(u.hourangle, u.deg))
+			coord = SkyCoord(dpsel['RA'].iloc[0]+' '+dpsel['DEC'].iloc[0],unit=(u.hourangle, u.deg))
 			matched = quickMatch(coord,dp_acc,closest=True)
 			if matched!=None:
 				for x in list(ACC_COLS.keys()): 
 					dp.loc[dp['TARGET_NAME']==n,x] = str(matched[ACC_COLS[x]]).replace(' ','')
 # hazard a guess that this is a standard based on target type and standard spectral class
-				if (dpsel.loc[0,'FIX-MOVE']=='fixed' and matched['SPT'][0]=='A') or \
-					(dpsel.loc[0,'FIX-MOVE']=='moving' and matched['SPT'][0]=='G'):
+				if (dpsel['FIX-MOVE'].iloc[0]=='fixed' and matched['SPT'][0]=='A') or \
+					(dpsel['FIX-MOVE'].iloc[0]=='moving' and matched['SPT'][0]=='G'):
 					dp.loc[dp['TARGET_NAME']==n,'TARGET_TYPE'] = 'standard'
 
 # some additional formatting cleanup
@@ -1121,9 +1131,9 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 		if x in list(dpout.columns):
 			for i,y in enumerate(dpout[x]):
 				try: 
-					if str(y)[0] not in ['-','+']: dpout.loc[i,x]='+{}'.format(str(y))
+					if str(y)[0] not in ['-','+']: dpout[x].iloc[i]='+{}'.format(str(y))
 				except Exception as e: 
-					if verbose==True: logger.warning('\n\n{} error: {} for file {} is missing\n'.format(e,x,dpout.loc[i,'FILE']))
+					if verbose==True: logger.warning('\n\n{} error: {} for file {} is missing\n'.format(e,x,dpout['FILE'].iloc[i]))
 
 # FIX FOR PATHOLOGICAL CASE WHERE NO TARGET NAMES ARE GIVEN
 	if 'TARGET_NAME' in list(dpout.columns) and 'TARGET_TYPE' in list(dpout.columns):
@@ -1135,8 +1145,8 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 			if verbose==True: logger.warning('Only one target name {} suggesting an issue with labeling'.format(tnames[0]))
 			if 'RA' in list(dpout.columns) and 'DEC' in list(dpout.columns):
 				for i in range(len(dpout)):
-					if tnames[0] in dpout.loc[i,'TARGET_NAME']:
-						dpout.loc[i,'TARGET_NAME'] = ('J{}{}'.format((dpout.loc[i,'RA'])[:6],(dpout.loc[i,'DEC'])[:6])).replace('J+','J').replace(':','')
+					if tnames[0] in dpout['TARGET_NAME'].iloc[i]:
+						dpout['TARGET_NAME'].iloc[i] = ('J{}{}'.format((dpout['RA'].iloc[i])[:6],(dpout['DEC'].iloc[i])[:6])).replace('J+','J').replace(':','')
 				if verbose==True: logger.info('Replaced target names with coordinate short names')
 
 # add on a NOTES column
@@ -1157,10 +1167,10 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 		else: dphtml = copy.deepcopy(parameters['BASE_HTML'])
 		for x in ['INSTRUMENT','UT_DATE']:
 			if x in list(dp.columns): 
-				dphtml = dphtml.replace('[{}]'.format(x),dp.loc[0,x])
+				dphtml = dphtml.replace('[{}]'.format(x),dp[x].iloc[0])
 		dphtml = dphtml.replace('[TABLE]',dpout.to_html(classes='table table-striped text-center',index=False,bold_rows=True))
 		with open(parameters['FILENAME'],'w') as f: f.write(dphtml)
-	else: raise ValueError('Could not write out to {}; unknown file format'.format(parameters['FILENAME']))
+	else: raise pySpextoolError('Could not write out to {}; unknown file format'.format(parameters['FILENAME']))
 
 	if verbose==True: logger.info('log written to {}'.format(parameters['FILENAME']))
 	return
@@ -1186,7 +1196,7 @@ def log_to_html(infile,outfile='',html_template_file=LOG_PARAMETERS['HTML_TEMPLA
 		with open(html_template_file,'r') as f: dphtml = f.read()
 		for x in ['INSTRUMENT','UT_DATE']:
 			if x in list(dp.columns): 
-				dphtml = dphtml.replace('[{}]'.format(x),dp.loc[0,x])
+				dphtml = dphtml.replace('[{}]'.format(x),dp[x].iloc[0])
 		dphtml = dphtml.replace('[TABLE]',dptbl)
 		with open(outfile,'w') as f: f.write(dphtml)
 # just output table
@@ -1203,7 +1213,11 @@ def log_to_html(infile,outfile='',html_template_file=LOG_PARAMETERS['HTML_TEMPLA
 
 # TO BE ADDED:
 # - OPTIONS FOR EXTRACTING/REDUCING STANDARD IN NON-REGULAR WAYS (A-SKY, ORDERS, IMCOMBINE)
-def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
+def readDriver(
+	driver_file:str,
+	options:dict={},
+	update:bool=True,
+	verbose:bool=ERROR_CHECKING):
 	'''
 	Purpose
 	-------
@@ -1250,7 +1264,7 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 	'''
 # check presence of file
 	if os.path.exists(driver_file)==False:
-		raise ValueError('Cannot find batch driver file {}; check path'.format(driver_file))
+		raise pySpextoolError('Cannot find batch driver file {}; check path'.format(driver_file))
 
 # update default parameters with passed options
 	parameters = copy.deepcopy(BATCH_PARAMETERS)
@@ -1262,19 +1276,19 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 	f.close()
 
 # check if this is an OLD format or NEW format based on presence of OBSERVATION_PARAMETERS_REQUIRED['KEY']
-	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
+	klines = list(filter(lambda x: OLD_KEY in x, lines))
 # old format
 	if len(klines)>0:
-#		raise ValueError('This is based on old driver format; need to add in adaption code')
-		new_file = _driverConvert(driver_file,driver_file.replace('.txt','_updated.txt'))
-		try:
+#		raise pySpextoolError('This is based on old driver format; need to add in adaption code')
+		if update==True:
+			_ = _driverConvert(driver_file,driver_file.replace('.txt','_updated.txt'))
+#		parameters.update(newpar)
+			driver_file = driver_file.replace('.txt','_updated.txt')
 			f = open(driver_file,'r')
 			lines = f.readlines()
 			f.close()
-			driver_file = driver_file.replace('.txt','_updated.txt')
-			logger.warning(' Re-formated driver file to current format; use {}'.format(driver_file))
-		except:
-			raise ValueError('Could not convert driver file {} to current format'.format(driver_file))
+		else:
+			raise pySpextoolError('driver file {} is in an old format; re-run batch with --rebuild-driver option'.format(driver_file))
 
 # extract keyword = value lines outside target observations and use to update parameters
 	lines = list(filter(lambda x: (x != ''), lines))
@@ -1308,37 +1322,37 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 # special for guess apertures
 			for k in ['GUESS','TRY','MAYBE']:
 				if k in list(options.keys()):
-					dp.loc[i,'APERTURE_METHOD'] = 'guess'
-					dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
+					dp['APERTURE_METHOD'].iloc[i] = 'guess'
+					dp['APERTURE_POSITIONS'].iloc[i] = [float(x) for x in options[k].split(',')]
 					del options[k]
 # special for fixed apertures
 			for k in ['FIXED','FORCE','FIX']:
 				if k in list(options.keys()):
-					dp.loc[i,'APERTURE_METHOD'] = 'fixed'
-					dp.loc[i,'APERTURE_POSITIONS'] = [float(x) for x in options[k].split(',')]
+					dp['APERTURE_METHOD'].iloc[i] = 'fixed'
+					dp['APERTURE_POSITIONS'].iloc[i] = [float(x) for x in options[k].split(',')]
 					del options[k]
 # number of apertures
 			par = 'NAPS'
 			kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
 			for k in kys:
 				if k in list(options.keys()):
-					try: dp.loc[i,par] = int(options[k])
-					except: logger.warning(' Could not interpret {} = {} which must be an int; retaining {}'.format(par,options[k],dp.loc[i,par]))
+					try: dp[par].iloc[i] = int(options[k])
+					except: logger.warning(' Could not interpret {} = {} which must be an int; retaining {}'.format(par,options[k],dp[par].iloc[i]))
 					del options[k]
 # nodding mode
 			for k in ['NOD','SUB','SUBTRACT']:
 				if k in list(options.keys()):
 					if str(options[k]).strip().upper() in EXTRACTION_NODS:
-						dp.loc[i,'NOD'] = str(options[k]).strip().upper()
+						dp['NOD'].iloc[i] = str(options[k]).strip().upper()
 					del options[k]
 
 # downselect orders and set scaling order (don't do for prism!)
-			if str(dp.loc[i,'MODE']).upper() != 'PRISM':
+			if str(dp['MODE'].iloc[i]).upper() != 'PRISM':
 				for par in ['ORDERS','SCALE_ORDER']:
 					kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
 					for k in kys:
 						if k in list(options.keys()): 
-							dp.loc[i,'ORDERS'] = str(options[k]).strip()
+							dp['ORDERS'].iloc[i] = str(options[k]).strip()
 							del options[k]
 
 # do individual extractions or combine images? (True/False)
@@ -1346,24 +1360,24 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 				kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
 				for k in kys:
 					if k in list(options.keys()): 
-						if str(options[k]).upper() in ['TRUE','YES','Y','T']: dp.loc[i,par] = True
-						if str(options[k]).upper() in ['FALSE','NO','N','F']: dp.loc[i,par] = False
+						if str(options[k]).upper() in ['TRUE','YES','Y','T']: dp[par].iloc[i] = True
+						if str(options[k]).upper() in ['FALSE','NO','N','F']: dp[par].iloc[i] = False
 						del options[k]
 # set aperture, psf, background widths
 			for par in ['APERTURE','PSF_RADIUS','BACKGROUND_RADIUS','BACKGROUND_WIDTH']:
 				kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
 				for k in kys:
 					if k in list(options.keys()): 
-						try: dp.loc[i,par] = float(options[k])
-						except: logger.warning(' Could not interpret {} = {} which must be an float; retaining {}'.format(par,options[k],dp.loc[i,par]))
+						try: dp[par].iloc[i] = float(options[k])
+						except: logger.warning(' Could not interpret {} = {} which must be an float; retaining {}'.format(par,options[k],dp[par].iloc[i]))
 						del options[k]
 # checks on psf and aperture radii
-			if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'APERTURE']):
-				dp.loc[i,'APERTURE'] = dp.loc[i,'APERTURE']
-				logger.info(' Increased PSF_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
-			if float(dp.loc[i,'APERTURE']) > float(dp.loc[i,'BACKGROUND_RADIUS']):
-				dp.loc[i,'BACKGROUND_RADIUS'] = float(dp.loc[i,'APERTURE'])+0.05
-				logger.info(' Increased BACKGROUND_RADIUS for source {} to match APERTURE = {}'.format(dp.loc[i,'NAME'],dp.loc[i,'APERTURE']))
+			if float(dp['APERTURE'].iloc[i]) > float(dp['PSF_RADIUS'].iloc[i]):
+				dp['PSF_RADIUS'].iloc[i] = dp['APERTURE'].iloc[i]
+				logger.info(' Increased PSF_RADIUS for source {} to match APERTURE = {}'.format(dp['NAME'].iloc[i],dp['APERTURE'].iloc[i]))
+			if float(dp['APERTURE'].iloc[i]) > float(dp['BACKGROUND_RADIUS'].iloc[i]):
+				dp['BACKGROUND_RADIUS'].iloc[i] = float(dp['APERTURE'].iloc[i])+0.05
+				logger.info(' Increased BACKGROUND_RADIUS for source {} to match APERTURE = {}'.format(dp['NAME'].iloc[i],dp['APERTURE'].iloc[i]))
 
 # NEED TO CHECK IF ALL STANDARDS REFERENCED IN SCIENCE SETS ARE PRESENT IN STANDARD SETS
 
@@ -1375,7 +1389,12 @@ def readDriver(driver_file,options={},verbose=ERROR_CHECKING):
 	return parameters
 
 
-def _driverConvert(old_file='driver.txt',new_file=''):
+def _driverConvert(
+	old_file:str=DRIVER_DEFAULT_FILENAME,
+	new_file:str=None,
+	log_file:str=None,
+	check:bool=True,
+	verbose:bool=ERROR_CHECKING):
 	'''
 	Purpose
 	-------
@@ -1383,119 +1402,194 @@ def _driverConvert(old_file='driver.txt',new_file=''):
 	'''
 # check presence of file
 	if os.path.exists(old_file)==False:
-		raise ValueError('Cannot find driver file {}; check path'.format(old_file))
-	if new_file=='': new_file = old_file.replace('.txt','_updated.txt')
+		raise pySpextoolError('Cannot find driver file {}; check path'.format(old_file))
+	if new_file==None: new_file = old_file.replace('.txt','_updated.txt')
 
+# read in log file
+	logdata = pd.DataFrame()
+	if log_file!=None:
+		if os.path.exists(log_file)==True:
+			try: 
+				logdata = pd.read_csv(log_file)
+				logdata['FILENUM'] = [int(x.split('.')[-3]) for x in logdata['FILE']]
+			except: logger.warning(' Could not read in log file {}'.format(log_file))
 
-# read in entire file
-	f = open(driver_file,'r')
+# read in entire original file
+	f = open(old_file,'r')
 	lines = f.readlines()
 	f.close()
+
+# open new file for writing
+	try: f = open(new_file,'w')
+	except: raise pySpextoolError('Cannot write updated driver file {}'.format(new_file))
+
+# all lines not OBS_SET
+	slines = list(filter(lambda x: OLD_KEY not in x, lines))
+	slines = list(filter(lambda x: '# Science' not in x, slines))
+	slines = list(filter(lambda x: '#	Mode	Target Type' not in x, slines))
+	for line in slines: f.write(line)
 
 # work on only the science lines
 	slines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
 	dporig = pd.read_csv(StringIO(''.join(slines)),delimiter=r'\s+',names=list(OBSERVATION_PARAMETERS_REQUIRED.keys()))
 
+# target information
+	dpsrc = dporig[['MODE','STD_NAME','STD_SPT','STD_FILES','OPTIONS']]
+	dpsrc['OPTIONS'] = [str(x).replace('nan','None') for x in dpsrc['OPTIONS']]
+	for x in ['KEY','SLIT']: dpsrc[x] = [TARGET_PARAMETERS_REQUIRED[x]]*len(dpsrc)
+	for x in ['NAME','PREFIX','FILES','FLAT_FILE','WAVECAL_FILE']: dpsrc[x] = dporig['TARGET_{}'.format(x)]
+	dpsrc['FIX-MOVE'] = [x.split('-')[0] for x in dporig['TARGET_TYPE']]
+	dpsrc['PS-EX'] = [x.split('-')[1] for x in dporig['TARGET_TYPE']]
+	dpsrc['NOD'] = dporig['TARGET_REDUCTION_MODE']
+	dpsrc['SLIT'] = [TARGET_PARAMETERS_REQUIRED['SLIT']]*len(dpsrc)
+	if len(logdata)==0 or 'FILENUM' not in logdata.columns or 'SLIT' not in logdata.columns:
+		logger.warning(' Assuming default slit size of {}'.format(TARGET_PARAMETERS_REQUIRED['SLIT']))
+	else:
+		for i,file in enumerate(dpsrc['FILES']):
+			logsel = logdata[logdata['FILENUM']==int(file.split('-')[0])]
+			if len(logsel)>0: 
+				logsel.reset_index(index=False)
+				dpsrc['SLIT'].iloc[i] = str(logsel['SLIT'].iloc[0])
+			else: 
+				if verbose==True: logger.info(' Could not determine slit for source files {}; assuming default slit size of {}'.format(file,TARGET_PARAMETERS_REQUIRED['SLIT']))
+	dpsrc = dpsrc[list(TARGET_PARAMETERS_REQUIRED.keys())]
+
+# standard information
+	dpstd = dporig[['MODE']]
+	for x in ['KEY','SLIT','OPTIONS','FIX-MOVE','PS-EX','OPTIONS']: dpstd[x] = [STANDARD_PARAMETERS_REQUIRED[x]]*len(dpstd)
+	for x in ['NAME','PREFIX','FILES','FLAT_FILE','WAVECAL_FILE','SPT']: dpstd[x] = dporig['STD_{}'.format(x)]
+	for x in ['BMAG','VMAG']: dpstd[x] = dporig['STD_{}'.format(x[0])]
+	dpstd['NOD'] = dporig['STD_REDUCTION_MODE']
+	dpstd['SLIT'] = dpsrc['SLIT']
+	if len(logdata)>0 and 'FILENUM' not in logdata.columns and 'SLIT' not in logdata.columns:
+		for i,file in enumerate(dpstd['FILES']):
+			logsel = logdata[logdata['FILENUM']==int(file.split('-')[0])]
+			if len(logsel)>0: 
+				logsel.reset_index(index=False)
+				dpstd['SLIT'].iloc[i] = str(logsel['SLIT'].iloc[0])
+			else: 
+				if verbose==True: logger.info(' Could not determine slit for standard files; assuming same as science targets')
+	dpstd = dpstd[list(STANDARD_PARAMETERS_REQUIRED.keys())]
+
+# output all of the standards
+	f.write('\n# Standard star observations\n')
+	f.write('#\b'+dpstd.to_string(index=False)[1:]+'\n')
+
+# output all of the sources
+	f.write('\n# Science observations\n')
+	f.write('#\b'+dpsrc.to_string(index=False)[1:]+'\n')
+
+# done!
+	f.close()
+
+# report out location
+	if verbose==True: 
+		logger.info('\n Updated batch instruction file written to {}, please check this over before proceeding'.format(new_file))
+
+# if check=True, read back in and return parameters
+	if check==True:
+		return readDriver(new_file,verbose=verbose,update=False)
 
 
-	lines = list(filter(lambda x: (x != ''), lines))
-	lines = list(filter(lambda x: (x != '\n'), lines))
-	lines = list(filter(lambda x: (x[0] != '#'), lines))
+# 	lines = list(filter(lambda x: (x != ''), lines))
+# 	lines = list(filter(lambda x: (x != '\n'), lines))
+# 	lines = list(filter(lambda x: (x[0] != '#'), lines))
 
-# extract keyword = value lines outside target observations and use to update parameters
-	klines = list(filter(lambda x: ('=' in x), lines))
-	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x, klines))
-	klines = [l.replace(' ','').replace('\n','') for l in klines]
-	new_kpar = dict([l.strip().split('=') for l in klines])
-	parameters.update(new_kpar)
+# # extract keyword = value lines outside target observations and use to update parameters
+# 	klines = list(filter(lambda x: ('=' in x), lines))
+# 	klines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] not in x, klines))
+# 	klines = [l.replace(' ','').replace('\n','') for l in klines]
+# 	new_kpar = dict([l.strip().split('=') for l in klines])
+# 	parameters.update(new_kpar)
 
 # insert the individual science sets
-	slines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
-	for i,sline in enumerate(slines):
-		spar = copy.deepcopy(OBSERVATION_PARAMETERS_REQUIRED)
-		for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
-			for x in ['STD','TARGET']: spar['{}_{}'.format(x,k)] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
-# update with global batch parameters			
-		for k in list(spar.keys()):
-			if k in list(parameters.keys()):
-				if parameters[k]!='': spar[k] = parameters[k]
-# update with passed required parameters			
-		rpars = sline.replace('\n','').split('\t')
-		if len(rpars) < len(list(OBSERVATION_PARAMETERS_REQUIRED.keys())):
-#			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters\n{}; skipping'.format(sline,OBSERVATION_PARAMETERS_REQUIRED))
-			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters; skipping'.format(sline))
-		else:
-			for ii,k in enumerate(list(OBSERVATION_PARAMETERS_REQUIRED.keys())): spar[k] = rpars[ii+1]
-# update with optional parameters			
-			opars = list(filter(lambda x: ('=' in x), rpars))
-			new_opar = dict([l.strip().split('=') for l in opars])
-			for k in list(new_opar.keys()): new_opar[k.upper()] = new_opar.pop(k)
-# process special cases
-# Use guess apertures
-			for k in ['GUESS','TRY','MAYBE']:
-				if k in list(new_opar.keys()):
-					new_opar['TARGET_APERTURE_METHOD'] = 'guess'
-					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
-# Use fixed apertures
-			for k in ['FORCE','FIXED','FIX']:
-				if k in list(new_opar.keys()):
-					new_opar['TARGET_APERTURE_METHOD'] = 'fixed'
-					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
-# override for subtraction mode - necessary?
-			if 'SUB' in list(new_opar.keys()):
-				new_opar['TARGET_REDUCTION_MODE'] = new_opar['SUB'].strip()
-# shorthand for order/orders
-			for k in ['ORDER','ORDERS']:
-				if k in list(new_opar.keys()): new_opar['TARGET_ORDERS'] = new_opar[k]
-# shorthand for STANDARD order/orders
-			for k in ['STDORDER','STDORDERS']:
-				if k in list(new_opar.keys()): new_opar['STD_ORDERS'] = new_opar[k]
-# shorthand for order used to scale science spectra
-			for k in ['SCLORDER','SCALE']:
-				if k in list(new_opar.keys()): 
-					try:
-						x = int(new_opar[k])
-						new_opar['TARGET_SCALE_ORDER'] = x
-					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['TARGET_SCALE_ORDER']))
-# shorthand for order used to scale STANDARD spectra
-			for k in ['STDSCLORDER','STDSCALE']:
-				if k in list(new_opar.keys()): 
-					try:
-						x = int(new_opar[k])
-						new_opar['STD_SCALE_ORDER'] = x
-					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['STD_SCALE_ORDER']))
-# shorthand for individual extractions
-			for k in ['INDIVIDUAL','IND','EACH']:
-				if k in list(new_opar.keys()): 
-					if 'TRUE' in str(new_opar[k]).upper(): new_opar['INDIVIDUAL'] = True
-					else: new_opar['INDIVIDUAL'] = False
-# shorthand for combining images before extraction
-			for k in ['COMBINEIMAGE','COMBIMAGE','COMBIM','IMAGECOMBINE','IMCOMBINE','IMCOMB']:
-				if k in list(new_opar.keys()): 
-					if 'TRUE' in str(new_opar[k]).upper(): new_opar['IMCOMBINE'] = True
-					else: new_opar['IMCOMBINE'] = False
-# if target/std prefix not given, assumed targets
-			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
-				if k in list(new_opar.keys()): new_opar['TARGET_{}'.format(k)] = new_opar[k]
-# preserve type information (string conversion)
-			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
-				for x in ['TARGET','STD']:
-					if '{}_{}'.format(x,k) in list(new_opar.keys()):
-						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],int):
-							new_opar['{}_{}'.format(x,k)] = int(new_opar['{}_{}'.format(x,k)])
-						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],float):
-							new_opar['{}_{}'.format(x,k)] = float(new_opar['{}_{}'.format(x,k)])
-			spar.update(new_opar)
-# checks on psf and aperture radii
-		for x in ['TARGET','STD']:
-			if spar['{}_APERTURE'.format(x)] > spar['{}_PSF_RADIUS'.format(x)]: 
-				spar['{}_PSF_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]
-				if verbose==True: logger.info(' Increased {}_PSF_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
-			if spar['{}_APERTURE'.format(x)] > spar['{}_BACKGROUND_RADIUS'.format(x)]: 
-				spar['{}_BACKGROUND_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]+0.05
-				if verbose==True: logger.info(' Increased {}_BACKGROUND_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
+# 	parameters = {}
+# 	slines = list(filter(lambda x: OBSERVATION_PARAMETERS_REQUIRED['KEY'] in x, lines))
+# 	for i,sline in enumerate(slines):
+# 		spar = copy.deepcopy(OBSERVATION_PARAMETERS_REQUIRED)
+# 		for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+# 			for x in ['STD','TARGET']: spar['{}_{}'.format(x,k)] = EXTRACTION_PARAMETERS_OPTIONAL[k]['default']
+# # update with global batch parameters			
+# 		for k in list(spar.keys()):
+# 			if k in list(parameters.keys()):
+# 				if parameters[k]!='': spar[k] = parameters[k]
+# # update with passed required parameters			
+# 		rpars = sline.replace('\n','').split('\t')
+# 		if len(rpars) < len(list(OBSERVATION_PARAMETERS_REQUIRED.keys())):
+# #			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters\n{}; skipping'.format(sline,OBSERVATION_PARAMETERS_REQUIRED))
+# 			if verbose==True: logger.warning('Line\n{}\ncontains fewer than the required parameters; skipping'.format(sline))
+# 		else:
+# 			for ii,k in enumerate(list(OBSERVATION_PARAMETERS_REQUIRED.keys())): spar[k] = rpars[ii+1]
+# # update with optional parameters			
+# 			opars = list(filter(lambda x: ('=' in x), rpars))
+# 			new_opar = dict([l.strip().split('=') for l in opars])
+# 			for k in list(new_opar.keys()): new_opar[k.upper()] = new_opar.pop(k)
+# # process special cases
+# # Use guess apertures
+# 			for k in ['GUESS','TRY','MAYBE']:
+# 				if k in list(new_opar.keys()):
+# 					new_opar['TARGET_APERTURE_METHOD'] = 'guess'
+# 					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
+# # Use fixed apertures
+# 			for k in ['FORCE','FIXED','FIX']:
+# 				if k in list(new_opar.keys()):
+# 					new_opar['TARGET_APERTURE_METHOD'] = 'fixed'
+# 					new_opar['TARGET_APERTURE_POSITIONS'] = [float(x) for x in new_opar[k].split(',')]
+# # override for subtraction mode - necessary?
+# 			if 'SUB' in list(new_opar.keys()):
+# 				new_opar['TARGET_REDUCTION_MODE'] = new_opar['SUB'].strip()
+# # shorthand for order/orders
+# 			for k in ['ORDER','ORDERS']:
+# 				if k in list(new_opar.keys()): new_opar['TARGET_ORDERS'] = new_opar[k]
+# # shorthand for STANDARD order/orders
+# 			for k in ['STDORDER','STDORDERS']:
+# 				if k in list(new_opar.keys()): new_opar['STD_ORDERS'] = new_opar[k]
+# # shorthand for order used to scale science spectra
+# 			for k in ['SCLORDER','SCALE']:
+# 				if k in list(new_opar.keys()): 
+# 					try:
+# 						x = int(new_opar[k])
+# 						new_opar['TARGET_SCALE_ORDER'] = x
+# 					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['TARGET_SCALE_ORDER']))
+# # shorthand for order used to scale STANDARD spectra
+# 			for k in ['STDSCLORDER','STDSCALE']:
+# 				if k in list(new_opar.keys()): 
+# 					try:
+# 						x = int(new_opar[k])
+# 						new_opar['STD_SCALE_ORDER'] = x
+# 					except: logger.warning(' Could not interpret scaling order {} which must be an int; retaining {}'.format(new_opar[k],new_opar['STD_SCALE_ORDER']))
+# # shorthand for individual extractions
+# 			for k in ['INDIVIDUAL','IND','EACH']:
+# 				if k in list(new_opar.keys()): 
+# 					if 'TRUE' in str(new_opar[k]).upper(): new_opar['INDIVIDUAL'] = True
+# 					else: new_opar['INDIVIDUAL'] = False
+# # shorthand for combining images before extraction
+# 			for k in ['COMBINEIMAGE','COMBIMAGE','COMBIM','IMAGECOMBINE','IMCOMBINE','IMCOMB']:
+# 				if k in list(new_opar.keys()): 
+# 					if 'TRUE' in str(new_opar[k]).upper(): new_opar['IMCOMBINE'] = True
+# 					else: new_opar['IMCOMBINE'] = False
+# # if target/std prefix not given, assumed targets
+# 			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+# 				if k in list(new_opar.keys()): new_opar['TARGET_{}'.format(k)] = new_opar[k]
+# # preserve type information (string conversion)
+# 			for k in list(EXTRACTION_PARAMETERS_OPTIONAL.keys()):
+# 				for x in ['TARGET','STD']:
+# 					if '{}_{}'.format(x,k) in list(new_opar.keys()):
+# 						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],int):
+# 							new_opar['{}_{}'.format(x,k)] = int(new_opar['{}_{}'.format(x,k)])
+# 						if isinstance(EXTRACTION_PARAMETERS_OPTIONAL[k]['default'],float):
+# 							new_opar['{}_{}'.format(x,k)] = float(new_opar['{}_{}'.format(x,k)])
+# 			spar.update(new_opar)
+# # checks on psf and aperture radii
+# 		for x in ['TARGET','STD']:
+# 			if spar['{}_APERTURE'.format(x)] > spar['{}_PSF_RADIUS'.format(x)]: 
+# 				spar['{}_PSF_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]
+# 				if verbose==True: logger.info(' Increased {}_PSF_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
+# 			if spar['{}_APERTURE'.format(x)] > spar['{}_BACKGROUND_RADIUS'.format(x)]: 
+# 				spar['{}_BACKGROUND_RADIUS'.format(x)] = spar['{}_APERTURE'.format(x)]+0.05
+# 				if verbose==True: logger.info(' Increased {}_BACKGROUND_RADIUS to match {}_APERTURE = {}'.format(x,x,spar['{}_APERTURE'.format(x)]))
 
-		parameters['{}-{}'.format(OBSERVATION_PARAMETERS_REQUIRED['KEY'],str(i+1).zfill(4))] = spar
+# 		parameters['{}-{}'.format(OBSERVATION_PARAMETERS_REQUIRED['KEY'],str(i+1).zfill(4))] = spar
 
 # some specific parameters that need format conversation
 # THESE COMMANDS ARE NO LONGER USED
@@ -1605,7 +1699,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # check folders
 	if os.path.exists(driver_param['DATA_FOLDER'])==False:
-		raise ValueError('Cannot find data folder {}: you must include this in batch driver file'.format(driver_param['DATA_FOLDER']))
+		raise pySpextoolError('Cannot find data folder {}: you must include this in batch driver file'.format(driver_param['DATA_FOLDER']))
 	for x in ['CALS_FOLDER','PROC_FOLDER','QA_FOLDER']:
 # if blank, create cals, proc, and qa folders parallel to data folder
 		if driver_param[x]=='': 
@@ -1614,12 +1708,15 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 			if create_folders==True: 
 				os.mkdir(driver_param[x])
 				if verbose==True: logger.info('Created {} folder {}'.format(x,driver_param[x]))
-			else: raise ValueError('Folder {} does not exist; either create or set keyword create_folders to True'.format(driver_param[x]))
+			else: raise pySpextoolError('Folder {} does not exist; either create or set keyword create_folders to True'.format(driver_param[x]))
 
 # get information from first line of log
 	dpc = copy.deepcopy(dp)
 	for x in ['INSTRUMENT','UT_DATE','OBSERVER','PROGRAM']:
-		driver_param[x] = dpc.loc[0,x]
+		driver_param[x] = dpc[x].iloc[0]
+
+# initial setup
+	ps.pyspextool_setup(driver_param['INSTRUMENT'])
 
 # backwards compatability for old Log format
 	for x in list(dpc.columns):
@@ -1630,32 +1727,31 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 
 # some file name work
-# THIS COULD BE UPDATED WITH INSTRUMENT SPECIFIC INFORMATION
 	dpc['PREFIX'] = [x.replace('.a.fits','').replace('.b.fits','') for x in dpc['FILE']]
-	n=4
-	if driver_param['INSTRUMENT']=='uspex': n=5
-	dpc['FILE NUMBER'] = [int(x[-n:]) for x in dpc['PREFIX']]
-	dpc['PREFIX'] = [x[:-n] for x in dpc['PREFIX']]
+	# n=4
+	# if driver_param['INSTRUMENT']=='uspex': n=5
+	dpc['FILE NUMBER'] = [int(x[-setup.state['nint']:]) for x in dpc['PREFIX']]
+	dpc['PREFIX'] = [x[:-setup.state['nint']] for x in dpc['PREFIX']]
 
 # set up default prefixes for flats and arcs
 	dps = dpc[dpc['TARGET_NAME']==FLAT_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['FLAT_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['FLAT_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.warning(' Found no flat field frames')
 	dps = dpc[dpc['TARGET_NAME']==ARC_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['ARC_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['ARC_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.info(' Found no arc frames')
 	dps = dpc[dpc['TARGET_NAME']!=FLAT_NAME]
 	dps = dps[dps['TARGET_NAME']!=ARC_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['SCIENCE_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['SCIENCE_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.info(' Found no science files')
 
 # write out instructions
 	try: f = open(driver_file,'w')
-	except: raise ValueError('Cannot write to {}, check file path and permissions'.format(driver_file))
-	f.write('# pyspextool batch reduction driver file for {} observations on {}\n'.format(dpc.loc[0,'INSTRUMENT'],dpc.loc[0,'UT_DATE']))
+	except: raise pySpextoolError('Cannot write to {}, check file path and permissions'.format(driver_file))
+	f.write('# pyspextool batch reduction driver file for {} observations on {}\n'.format(dpc['INSTRUMENT'].iloc[0],dpc['UT_DATE'].iloc[0]))
 	f.write('# Code version {}\n'.format(VERSION))
 	f.write('# Driver file created on {} by {}\n'.format(datetime.now().strftime("%Y-%m-%d %H:%M:%S"),getpass.getuser()))
 	if comment!='': f.write('# {}\n'.format(comment.replace('\n','\n# ')))
@@ -1711,7 +1807,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	for n in tnames:
 		dps = dpc[dpc['TARGET_NAME']==n]
 		dps.reset_index(inplace=True)
-		fnums.append(int(dps.loc[0,'FILE NUMBER']))
+		fnums.append(int(dps['FILE NUMBER'].iloc[0]))
 	tnames = [x for _,x in sorted(zip(fnums,tnames))]
 
 # no targets - close it up
@@ -1729,7 +1825,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	for n in snames:
 		dps = dpc[dpc['TARGET_NAME']==n]
 		dps.reset_index(inplace=True)
-		fnums.append(int(dps.loc[0,'FILE NUMBER']))
+		fnums.append(int(dps['FILE NUMBER'].iloc[0]))
 	snames = [x for _,x in sorted(zip(fnums,snames))]
 
 # no standards? - give a warning
@@ -1748,11 +1844,13 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				dpx.reset_index(inplace=True)
 				fnum = np.array(dpx['FILE NUMBER'])
 # PROBLEM HERE WHEN THERE IS ONLY 2 STANDARDS - FIGURE OUT A DIFFERENT CONSTRAINT			
-				calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
-				calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
-		#		print(snm,fnum,calf1,calf2)
-				for i in range(len(calf1)): 
-					if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f}'.format(calf1[i],calf2[i]))
+				if len(fnum)==2: std_sets_set.append('{:.0f}-{:.0f}'.format(np.min(fnum),np.max(fnum)))
+				elif len(fnum)>2:
+					calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
+					calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
+					for i in range(len(calf1)): 
+						if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f}'.format(calf1[i],calf2[i]))
+				else: pass
 	std_sets_set.sort()
 #	print(std_sets_set)
 	std_sets = ''
@@ -1779,11 +1877,11 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				obsd['FILES'].append(numberList(np.array(dpstd['FILE NUMBER'])))
 				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
 				for k in ['SLIT','FIX-MOVE','PREFIX']: 
-					if k in list(dpstd.columns): obsd[k].append(str(dpstd.loc[0,k]))
+					if k in list(dpstd.columns): obsd[k].append(str(dpstd[k].iloc[0]))
 					else: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
 				for k in ['SPT','BMAG','VMAG']: 
-					if str(dpstd.loc[0,'LIT_{}'.format(k)])=='nan': logger.warning(' Standard {} for mode {} has no {}'.format(n,m,k))
-					obsd[k].append(str(dpstd.loc[0,'LIT_{}'.format(k)]))
+					if str(dpstd['LIT_{}'.format(k)].iloc[0])=='nan': logger.warning(' Standard {} for mode {} has no {}'.format(n,m,k))
+					obsd[k].append(str(dpstd['LIT_{}'.format(k)].iloc[0]))
 				# obsd['SLIT'].append(str(dpstd.loc[0,'SLIT']))
 				# obsd['FIX-MOVE'].append(str(dpstd.loc[0,'FIX-MOVE']))
 				# obsd['PREFIX'].append(str(dpstd.loc[0,'PREFIX']))
@@ -1792,7 +1890,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				dpcals = dpcal[dpcal['MODE']==m]
 				dpcals.reset_index(inplace=True)
 				if len(dpcals)==0: 
-					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpstd.loc[0,'MODE']))
+					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpstd['MODE'].iloc[i]))
 					cs = cal_sets.split(',')[0]
 				else:
 					cnum = np.array(dpcals['FILE NUMBER'])
@@ -1819,9 +1917,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		dpstds.reset_index(inplace=True)
 		for n in tnames:
 			dpsrc = dps[dps['TARGET_NAME']==n]
-			if len(dpsrc)>1:
+			if len(dpsrc)>0:
 				dpsrc.reset_index(inplace=True)
-				src_coord = SkyCoord(dpsrc.loc[0,'RA']+' '+dpsrc.loc[0,'DEC'],unit=(u.hourangle, u.deg))
+				src_coord = SkyCoord(dpsrc['RA'].iloc[0]+' '+dpsrc['DEC'].iloc[0],unit=(u.hourangle, u.deg))
 				am = np.array([float(x) for x in dpsrc['AIRMASS']])
 				mjd = np.array([float(x) for x in dpsrc['MJD']])
 				obsd['MODE'].append(str(m))
@@ -1829,7 +1927,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				obsd['FILES'].append(numberList(np.array(dpsrc['FILE NUMBER'])))
 				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
 				for k in ['SLIT','FIX-MOVE','PREFIX']: 
-					if k in list(dpsrc.columns): obsd[k].append(str(dpsrc.loc[0,k]))
+					if k in list(dpsrc.columns): obsd[k].append(str(dpsrc[k].iloc[0]))
 					else: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
 				# obsd['FIX-MOVE'].append(str(dpsrc.loc[0,'FIX-MOVE']))
 				# obsd['PREFIX'].append(str(dpsrc.loc[0,'PREFIX']))
@@ -1838,7 +1936,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				dpcals = dpcal[dpcal['MODE']==m]
 				dpcals.reset_index(inplace=True)
 				if len(dpcals)==0: 
-					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
+					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					cs = cal_sets.split(',')[0]
 				else:
 					cnum = np.array(dpcals['FILE NUMBER'])
@@ -1851,7 +1949,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # any standards?
 				if len(dpstds)==0: 
-					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
+					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					obsd['STD_NAME'].append('UNKOWN')
 					obsd['STD_SPT'].append('UNKOWN')
 					obsd['STD_FILES'].append('UNKOWN')
@@ -1866,9 +1964,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 						if len(dpstdx)>0:
 							dpstdx.reset_index(inplace=True)
 							diff.append(\
-								np.abs(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am))/0.2+\
-								np.abs(float(dpstdx.loc[0,'MJD'])-np.nanmedian(mjd))*12.+\
-								src_coord.separation(SkyCoord(str(dpstdx.loc[0,'RA']).replace('+','')+' '+str(dpstdx.loc[0,'DEC']),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
+								np.abs(float(dpstdx['AIRMASS'].iloc[0])-np.nanmedian(am))/0.2+\
+								np.abs(float(dpstdx['MJD'].iloc[0])-np.nanmedian(mjd))*12.+\
+								src_coord.separation(SkyCoord(str(dpstdx['RA'].iloc[0]).replace('+','')+' '+str(dpstdx['DEC'].iloc[0]),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
 						else: diff.append(1.e9)
 					fn = sfnum[np.argmin(diff)]
 					w = [x.split('-')[0]==str(fn) for x in ssets]
@@ -1901,8 +1999,8 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 						obsd['STD_FILES'].append(ssets[w][0])
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 					dpstdx.reset_index(inplace=True)
-					obsd['STD_NAME'].append(dpstdx.loc[0,'TARGET_NAME'])
-					obsd['STD_SPT'].append(dpstdx.loc[0,'LIT_SPT'])
+					obsd['STD_NAME'].append(dpstdx['TARGET_NAME'].iloc[0])
+					obsd['STD_SPT'].append(dpstdx['LIT_SPT'].iloc[0])
 #					obsd['DIFF_AIRMASS'].append('{:.2f}'.format(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am)))
 	# 					dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 	# 					dpstdx.reset_index(inplace=True)
@@ -2085,7 +2183,7 @@ def batchReduce(
 			temp_files.extend(make_full_path(parameters['DATA_FOLDER'],cs, indexinfo=indexinfo,exist=False))
 			temp_files = list(filter(lambda x: os.path.exists(x),temp_files))
 			input_files = list(filter(lambda x: parameters['FLAT_FILE_PREFIX'] in x,temp_files))
-			if len(input_files)==0: raise ValueError('Cannot find any of the flat files {}'.format(temp_files))
+			if len(input_files)==0: raise pySpextoolError('Cannot find any of the flat files {}'.format(temp_files))
 			fnum = [int(os.path.basename(f).replace(parameters['FLAT_FILE_PREFIX'],'').replace('.a.fits','').replace('.b.fits','')) for f in input_files]
 			fstr = '{}'.format(numberList(fnum))
 
@@ -2104,7 +2202,7 @@ def batchReduce(
 			temp_files.extend(make_full_path(parameters['DATA_FOLDER'],cs, indexinfo=indexinfo,exist=False))
 			temp_files = list(filter(lambda x: os.path.exists(x),temp_files))
 			input_files = list(filter(lambda x: parameters['ARC_FILE_PREFIX'] in x,temp_files))
-			if len(input_files)==0: raise ValueError('Cannot find any of the arc files {}'.format(temp_files))
+			if len(input_files)==0: raise pySpextoolError('Cannot find any of the arc files {}'.format(temp_files))
 			fnum = [int(os.path.basename(f).replace(parameters['ARC_FILE_PREFIX'],'').replace('.a.fits','').replace('.b.fits','')) for f in input_files]
 			fstr = '{}'.format(numberList(fnum))
 
@@ -2149,10 +2247,12 @@ def batchReduce(
 # PRE-EXTRACT all standards and targets if we are doing QA checks throughout
 	if parameters['PROFILE-CHECK']==True: 
 		reqkeys = {'STANDARDS': STANDARD_PARAMETERS_REQUIRED,'TARGETS': TARGET_PARAMETERS_REQUIRED}
+		indexinfo_out = {'nint': setup.state['nint'], 'prefix': parameters['SPECTRA_FILE_PREFIX'], 'suffix': '', 'extension': '.fits'}
 		for x in ['STANDARDS','TARGETS']:
 			if x in list(parameters.keys()):
 				if len(parameters[x]['FILES'])==0: logger.warning('No {} files to reduce'.format((x.lower())[-1]))
 				for i,fset in enumerate(parameters[x]['FILES']):
+					fnums = extract_filestring(fset,'index')
 					spar = {}
 					for k in list(parameters[x].keys()): spar[k] = parameters[x][k][i]
 					for k in list(reqkeys.keys()):
@@ -2166,21 +2266,21 @@ def batchReduce(
 					# if spar['APERTURE_METHOD']=='auto': aperture_find = [spar['APERTURE_METHOD'],naps]
 					# else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
 					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['PREFIX'], 'suffix': '', 'extension': '.fits'}
-					fnums = extract_filestring(fset,'index')
 
 # loop through each pair of images
 					nloop = int(len(fnums)/nim)
 					for loop in range(nloop):
+						ofiles = make_full_path(parameters['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo_out,exist=False)
 						files = make_full_path(parameters['PROC_FOLDER'], fnums[loop*nim:loop*nim+nim], indexinfo=indexinfo,exist=False)
 # check if first file of pair is present - skip if not overwriting
-						if os.path.exists(files[0])==True and parameters['OVERWRITE']==False:
+						if os.path.exists(ofiles[0])==True:
 							if parameters['VERBOSE']==True: logger.info(' {} already created; skipping pair {}-{} (use --overwrite option to reextract)'.format(os.path.basename(files[0]),fnums[loop*nim],fnums[loop*nim+nim]))
 						else:
 							fnum = '{}'.format(fnums[loop*nim])
 							if nim>1: fnum+=',{}'.format(fnums[loop*nim+1])
 							if parameters['VERBOSE']==True: logger.info('\nMeasuring profiles for files {}'.format(fnum))
 
-# if doing qa check - first do subtraction and aperture trace only
+# subtraction and aperture trace only
 							ps.extract.extract(
 								spar['NOD'],
 								[spar['PREFIX'],fnum], # do just a pair
@@ -2451,7 +2551,7 @@ def batchReduce(
 						correction_type = 'A0 V'
 # raise error if B or V are nan - only an issue for A0V correction
 						if str(standard_data['bmag'])=='nan' or str(standard_data['vmag'])=='nan': 
-							logger.error('One of the B = {:.2f} or V = {:.2f} magnitude of {} is nan; please correct the driver file'.format(standard_data['bmag'],standard_data['vmag'],standard_data['id']))
+							raise pySpextoolError('One of the B = {:.2f} or V = {:.2f} magnitude of {} is nan; please correct the driver file'.format(standard_data['bmag'],standard_data['vmag'],standard_data['id']))
 					else: 
 						if parameters['VERBOSE']==True: logger.warning(' Target type {} not recognized, skipping flux/telluric correction'.format(spar['TARGET_TYPE'].split('-')[0]))			
 						continue
@@ -2772,7 +2872,7 @@ def test(verbose=ERROR_CHECKING):
 	testdatafold = os.path.join(CODEDIR,"../../tests/test_data/")
 	if os.path.exists(testdatafold)==False:  testdatafold = os.path.join(CODEDIR,"tests","test_data/")
 	if os.path.exists(testdatafold)==False: 
-		raise ValueError('Cannot find test data in {} or {}'.format(os.path.join(CODEDIR,"../../tests/test_data/"),os.path.join(CODEDIR,"tests","test_data/")))
+		raise pySpextoolError('Cannot find test data in {} or {}'.format(os.path.join(CODEDIR,"../../tests/test_data/"),os.path.join(CODEDIR,"tests","test_data/")))
 	instrumentdatafold = os.path.join(CODEDIR,"instruments/")
 	reductiondatafold = os.path.join(CODEDIR,"data/")
 #########	
@@ -2937,7 +3037,7 @@ def readDriverOLD(driver_file,options={},verbose=ERROR_CHECKING):
 	'''
 # check presence of file
 	if os.path.exists(driver_file)==False:
-		raise ValueError('Cannot find batch driver file {}; check path'.format(driver_file))
+		raise pySpextoolError('Cannot find batch driver file {}; check path'.format(driver_file))
 
 # update default parameters with passed options
 	parameters = copy.deepcopy(BATCH_PARAMETERS)
@@ -3153,7 +3253,7 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 
 # check folders
 	if os.path.exists(driver_param['DATA_FOLDER'])==False:
-		raise ValueError('Cannot find data folder {}: you must include this in batch driver file'.format(driver_param['DATA_FOLDER']))
+		raise pySpextoolError('Cannot find data folder {}: you must include this in batch driver file'.format(driver_param['DATA_FOLDER']))
 	for x in ['CALS_FOLDER','PROC_FOLDER','QA_FOLDER']:
 # if blank, create cals, proc, and qa folders parallel to data folder
 		if driver_param[x]=='': 
@@ -3162,12 +3262,12 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 			if create_folders==True: 
 				os.mkdir(driver_param[x])
 				if verbose==True: logger.info('Created {} folder {}'.format(x,driver_param[x]))
-			else: raise ValueError('Folder {} does not exist; either create or set keyword create_folders to True'.format(driver_param[x]))
+			else: raise pySpextoolError('Folder {} does not exist; either create or set keyword create_folders to True'.format(driver_param[x]))
 
 # get information from first line of log
 	dpc = copy.deepcopy(dp)
 	for x in ['INSTRUMENT','UT_DATE','OBSERVER','PROGRAM']:
-		driver_param[x] = dpc.loc[0,x]
+		driver_param[x] = dpc[x].iloc[0]
 
 # some file name work
 # THIS COULD BE UPDATED WITH INSTRUMENT SPECIFIC INFORMATION
@@ -3180,22 +3280,22 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 # set up default prefixes for flats and arcs
 	dps = dpc[dpc['TARGET_NAME']==FLAT_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['FLAT_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['FLAT_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.warning(' Found no flat field frames')
 	dps = dpc[dpc['TARGET_NAME']==ARC_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['ARC_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['ARC_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.info(' Found no arc frames')
 	dps = dpc[dpc['TARGET_NAME']!=FLAT_NAME]
 	dps = dps[dps['TARGET_NAME']!=ARC_NAME]
 	dps.reset_index(inplace=True)
-	if len(dps)>0: driver_param['SCIENCE_FILE_PREFIX'] = dps.loc[0,'PREFIX']
+	if len(dps)>0: driver_param['SCIENCE_FILE_PREFIX'] = dps['PREFIX'].iloc[0]
 	else: logger.info(' Found no science files')
 
 # write out instructions
 	try: f = open(driver_file,'w')
-	except: raise ValueError('Cannot write to {}, check file path and permissions'.format(driver_file))
-	f.write('# pyspextool batch reduction driver file for {} observations on {}\n'.format(dpc.loc[0,'INSTRUMENT'],dpc.loc[0,'UT_DATE']))
+	except: raise pySpextoolError('Cannot write to {}, check file path and permissions'.format(driver_file))
+	f.write('# pyspextool batch reduction driver file for {} observations on {}\n'.format(dpc['INSTRUMENT'].iloc[0],dpc['UT_DATE'].iloc[0]))
 	f.write('# Code version {}\n'.format(VERSION))
 	f.write('# Driver file created on {} by {}\n'.format(datetime.now().strftime("%Y-%m-%d %H:%M:%S"),getpass.getuser()))
 	if comment!='': f.write('# {}\n'.format(comment.replace('\n','\n# ')))
@@ -3261,7 +3361,7 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 	for n in tnames:
 		dps = dpc[dpc['TARGET_NAME']==n]
 		dps.reset_index(inplace=True)
-		fnums.append(int(dps.loc[0,'FILE NUMBER']))
+		fnums.append(int(dps['FILE NUMBER'].iloc[0]))
 	tnames = [x for _,x in sorted(zip(fnums,tnames))]
 
 # no cal sets? close it up
@@ -3283,14 +3383,14 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 		dps = dpc[dpc['TARGET_NAME']==n]
 		dps = dps[dps['TARGET_TYPE']=='target']
 		dps.reset_index(inplace=True)
-		src_coord = SkyCoord(dps.loc[0,'RA']+' '+dps.loc[0,'DEC'],unit=(u.hourangle, u.deg))
+		src_coord = SkyCoord(dps['RA'].iloc[0]+' '+dps['DEC'].iloc[0],unit=(u.hourangle, u.deg))
 
 # loop over modes
 		for m in srcmodes:
 			dpsrc = dps[dps['MODE']==m]
 			dpsrc.reset_index(inplace=True)
 			if len(dpsrc)>1:
-				line='{}\t{}\t{}-ps\t{}\t{}\t{}'.format(OBSERVATION_PARAMETERS_REQUIRED['KEY'],str(m),str(dpsrc.loc[0,'FIX-MOVE']),OBSERVATION_PARAMETERS_REQUIRED['TARGET_REDUCTION_MODE'],n,str(dpsrc.loc[0,'PREFIX']))
+				line='{}\t{}\t{}-ps\t{}\t{}\t{}'.format(OBSERVATION_PARAMETERS_REQUIRED['KEY'],str(m),str(dpsrc['FIX-MOVE'].iloc[0]),OBSERVATION_PARAMETERS_REQUIRED['TARGET_REDUCTION_MODE'],n,str(dpsrc['PREFIX'].iloc[0]))
 #			print(n,m,np.array(dpsrc['FILE NUMBER']),numberList(np.array(dpsrc['FILE NUMBER'])))
 				line+='\t{}'.format(numberList(np.array(dpsrc['FILE NUMBER'])))
 
@@ -3298,7 +3398,7 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 				dpcals = dpcal[dpcal['MODE']==m]
 				dpcals.reset_index(inplace=True)
 				if len(dpcals)==0: 
-					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
+					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					cs = cal_sets.split(',')[0]
 				else:
 					cnum = np.array(dpcals['FILE NUMBER'])
@@ -3315,7 +3415,7 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 #				print(m,dpstds[['FILE NUMBER','MODE']])
 				ftxt = '\t{}\tUNKNOWN\t{}\t0-0\tnan\tnan\tnan\tflat{}.fits\twavecal{}.fits'.format(OBSERVATION_PARAMETERS_REQUIRED['STD_REDUCTION_MODE'],str(driver_param['SCIENCE_FILE_PREFIX']),cs,cs)
 				if len(dpstds)==0: 
-					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
+					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					line+=ftxt
 				else:
 					# fnum = np.array(dpstds['FILE NUMBER'])
@@ -3333,9 +3433,9 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 						dpstdx.reset_index(inplace=True)
 						diff.append(\
-							np.abs(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(dpsrc['AIRMASS']))/0.2+\
-							np.abs(float(dpstdx.loc[0,'MJD'])-np.nanmedian(dpsrc['MJD']))*12.+\
-							src_coord.separation(SkyCoord(str(dpstdx.loc[0,'RA']).replace('+','')+' '+str(dpstdx.loc[0,'DEC']),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
+							np.abs(float(dpstdx['AIRMASS'].iloc[0])-np.nanmedian(dpsrc['AIRMASS']))/0.2+\
+							np.abs(float(dpstdx['MJD'].iloc[0])-np.nanmedian(dpsrc['MJD']))*12.+\
+							src_coord.separation(SkyCoord(str(dpstdx['RA'].iloc[0]).replace('+','')+' '+str(dpstdx['DEC'].iloc[0]),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
 					fn = stdf1[np.argmin(diff)]
 					w = [x.split('-')[0]==str(fn) for x in ssets]
 					if len(ssets[w])==0:
@@ -3346,19 +3446,19 @@ def writeDriver_OLD(dp,driver_file='driver.txt',data_folder='',options={},create
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 						dpstdx.reset_index(inplace=True)
 		#				print(len(dpstdx))
-						tname = str(dpstdx.loc[0,'TARGET_NAME'])
+						tname = str(dpstdx['TARGET_NAME'].iloc[0])
 		#				print(ss,tname)
 		# temporary fix while sorting out why this doesn't work in testing				
-						if 'SIMBAD_TYPE' in list(dpstds.keys()): tspt =  str(dpstdx.loc[0,'SIMBAD_TYPE'])
+						if 'SIMBAD_TYPE' in list(dpstds.keys()): tspt =  str(dpstdx['SIMBAD_TYPE'].iloc[0])
 						else: tspt = 'UNK'
 						if tspt=='nan': print('\n** WARNING **: Standard {} is missing a spectral type'.format(tname))
-						if 'SIMBAD_BMAG' in list(dpstds.keys()): tbmag = str(dpstdx.loc[0,'SIMBAD_BMAG'])
+						if 'SIMBAD_BMAG' in list(dpstds.keys()): tbmag = str(dpstdx['SIMBAD_BMAG'].iloc[0])
 						else: tbmag = 0.
 						if tbmag=='nan': print('\n** WARNING **: Standard {} is missing a B magnitude'.format(tname))
-						if 'SIMBAD_VMAG' in list(dpstds.keys()): tvmag = str(dpstdx.loc[0,'SIMBAD_VMAG'])
+						if 'SIMBAD_VMAG' in list(dpstds.keys()): tvmag = str(dpstdx['SIMBAD_VMAG'].iloc[0])
 						else: tvmag = 0.
 						if tvmag=='nan': print('\n** WARNING **: Standard {} is missing a V magnitude'.format(tname))
-						line+='\t{}\t{}\t{}\t{}\t{}\t{}\t{}\tflat{}.fits\twavecal{}.fits'.format(OBSERVATION_PARAMETERS_REQUIRED['STD_REDUCTION_MODE'],tname,tspt,tbmag,tvmag,str(dpstdx.loc[0,'PREFIX']),ss,cs,cs)
+						line+='\t{}\t{}\t{}\t{}\t{}\t{}\t{}\tflat{}.fits\twavecal{}.fits'.format(OBSERVATION_PARAMETERS_REQUIRED['STD_REDUCTION_MODE'],tname,tspt,tbmag,tvmag,str(dpstdx['PREFIX'].iloc[0]),ss,cs,cs)
 	#				print(line)
 				f.write(line+'\n#\n')
 

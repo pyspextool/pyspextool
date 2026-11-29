@@ -25,7 +25,7 @@ from pyspextool.batch import batch
 from pyspextool.io.simbad_mirrors import select_simbad_mirror
 simbad_url = select_simbad_mirror()
 from pyspextool.io.files import extract_filestring,make_full_path
-
+from pyspextool.pyspextoolerror import pySpextoolError
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 ERROR_CHECKING = True
@@ -127,12 +127,12 @@ def makeQApage(
 
 # if necessary read in driver
 	if isinstance(driver_input,str)==True:
-		if os.path.exists(driver_input)==False: logger.error('Cannot find driver file {}'.format(driver_input))
+		if os.path.exists(driver_input)==False: raise pySpextoolError('Cannot find driver file {}'.format(driver_input))
 		try: driver = batch.readDriver(driver_input)
-		except: logger.error('Unable to read in driver file {}'.format(driver_input))
+		except: raise pySpextoolError('Unable to read in driver file {}'.format(driver_input))
 	elif isinstance(driver_input,dict)==True:
 		driver = copy.deepcopy(driver_input)
-	else: logger.error('Do not recognize format of driver input {}'.format(driver_input))
+	else: raise pySpextoolError('Do not recognize format of driver input {}'.format(driver_input))
 	for x in ['DATA_FOLDER','CALS_FOLDER','PROC_FOLDER','QA_FOLDER']: 
 		if x in list(driver.keys()): qa_parameters[x] = driver[x]
 		else: logger.warning(' input driver file does not contain name of {x} folder')
@@ -194,7 +194,7 @@ def makeQApage(
 		logger.info(' Running initial setup of QA page')
 
 # read in templates and split index
-		if os.path.exists(qa_parameters['TEMPLATE_FILE'])==False: logger.error('Cannot find QA html template file {}'.format(qa_parameters['TEMPLATE_FILE']))
+		if os.path.exists(qa_parameters['TEMPLATE_FILE'])==False: raise pySpextoolError('Cannot find QA html template file {}'.format(qa_parameters['TEMPLATE_FILE']))
 		with open(qa_parameters['TEMPLATE_FILE'],'r') as f: output_text = f.read()
 #			output_text,index_bottom = index_txt.split('<!--[SOURCES]-->')
 
@@ -207,10 +207,10 @@ def makeQApage(
 # list of modes
 		imodes = []
 		for x in ['STANDARDS','TARGETS']:
-			if x not in list(driver.keys()): logger.error(' Cannot find keyword {} in driver file data'.format(x))
+			if x not in list(driver.keys()): raise pySpextoolError(' Cannot find keyword {} in driver file data'.format(x))
 			else: 
 				if 'MODE' in list(driver[x].keys()): imodes.extend(list(set(list(driver[x]['MODE']))))
-				else: logger.error(' Cannot find MODE keyword in driver file {} information'.format(x))
+				else: raise pySpextoolError(' Cannot find MODE keyword in driver file {} information'.format(x))
 		imodes = list(set(imodes))
 		imodes.sort()
 		imodes = [x+',' for x in imodes]
@@ -239,7 +239,7 @@ def makeQApage(
 		try: 
 			with open(outfile,'w') as f: f.write(output_text)
 			logger.info(' Saved QA page to {}'.format(outfile))
-		except: logger.error('Unable to write QA page to {}; check path and permissions'.format(outfile))
+		except: raise pySpextoolError('Unable to write QA page to {}; check path and permissions'.format(outfile))
 		return
 
 
@@ -289,7 +289,7 @@ def makeQApage(
 		try: 
 			with open(outfile,'w') as f: f.write(output_text)
 			logger.info(' Saved QA page to {}'.format(outfile))
-		except: logger.error('Unable to write QA page to {}; check path and permissions'.format(outfile))
+		except: raise pySpextoolError('Unable to write QA page to {}; check path and permissions'.format(outfile))
 		return
 
 
@@ -358,19 +358,19 @@ def makeQApage(
 			tz = 0.
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
-				logname = str(sci_log.loc[0,'TARGET_NAME'])
+				logname = str(sci_log['TARGET_NAME'].iloc[0])
 				sci_log = obslog[obslog['TARGET_NAME']==logname]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
 				for x in ['AIRMASS','SLIT','MODE']:
-					stxt = stxt.replace('[TARGET_{}]'.format(x),str(sci_log.loc[0,x]))
+					stxt = stxt.replace('[TARGET_{}]'.format(x),str(sci_log[x].iloc[0]))
 				tz = np.nanmean(sci_log['AIRMASS'])
-				srccoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
+				srccoord = SkyCoord(sci_log['RA'].iloc[0]+' '+sci_log['DEC'].iloc[0], unit=(u.hourangle, u.deg))
 				coord = srccoord.to_string('hmsdms',sep=':')
 				desig = 'J'+srccoord.to_string('hmsdms',sep='',pad=True).replace('.','').replace(' ','')
 				stxt = stxt.replace('[TARGET_DESIGNATION]',desig)
-				stxt = stxt.replace('[UT_START]',str(sci_log.loc[0,'UT_TIME']).split('.')[0])
-				stxt = stxt.replace('[UT_END]',str(sci_log.loc[len(sci_log)-1,'UT_TIME']).split('.')[0])
+				stxt = stxt.replace('[UT_START]',str(sci_log['UT_TIME'].iloc[0]).split('.')[0])
+				stxt = stxt.replace('[UT_END]',str(sci_log['UT_TIME'].iloc[len(sci_log)-1]).split('.')[0])
 				stxt = stxt.replace('[TARGET_INTEGRATION]','{:.1f}'.format(np.nansum(sci_log['INTEGRATION'])))
 				if 'fixed' in driver['TARGETS']['FIX-MOVE'][fcntr]:
 					stxt = stxt.replace('[TARGET_COORDINATE]',coord)
@@ -380,7 +380,7 @@ def makeQApage(
 						'[<a href="https://{}/simbad/sim-coo?Coord={}&CooFrame=FK5&CooEpoch=2000&CooEqui=2000&CooDefinedFrames=none&Radius=2&Radius.unit=arcmin&submit=submit+query&CoordList=" target="_blank">SIMBAD</a>]'.format(simbad_url,desig.replace('+','%2B').replace(' ','++')))
 					stxt = stxt.replace('[SBDB]','')
 				else:
-					stxt = stxt.replace('[COORDINATE]','{} at MJD {}'.format(coord,str(sci_log.loc[0,'MJD'])))
+					stxt = stxt.replace('[COORDINATE]','{} at MJD {}'.format(coord,str(sci_log['MJD'].iloc[0])))
 					stxt = stxt.replace('[TARGET_ALADIN_URL]','')
 					stxt = stxt.replace('[TARGET_SIMBAD_URL]','')
 					stxt = stxt.replace('[SBDB]','[<a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={}" target="_blank">JPL SBDB</a>]'.format(driver['TARGETS']['NAME'][fcntr].replace(' ','')))
@@ -399,18 +399,18 @@ def makeQApage(
 			sci_log = obslog[obslog['FILEPREFIX']==filebase]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
-				logname = str(sci_log.loc[0,'TARGET_NAME'])
+				logname = str(sci_log['TARGET_NAME'].iloc[0])
 				sci_log = obslog[obslog['TARGET_NAME']==logname]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
 				for x in ['AIRMASS','SLIT','MODE']:
-					stxt = stxt.replace('[STANDARD_{}]'.format(x),str(sci_log.loc[0,x]))
+					stxt = stxt.replace('[STANDARD_{}]'.format(x),str(sci_log[x].iloc[0]))
 				if tz>0.: stxt = stxt.replace('[DELTA_AIRMASS]','{:.2f}'.format(np.nanmean(sci_log['AIRMASS'])-tz))
 				else: stxt = stxt.replace('[DELTA_AIRMASS]','N/A')
 				for x in ['SPT','BMAG','VMAG']:
 					if 'LIT_{}'.format(x) in list(sci_log.keys()): 
-						stxt = stxt.replace('[STANDARD_{}]'.format(x),str(sci_log.loc[0,'LIT_{}'.format(x)]))
-				stdcoord = SkyCoord(sci_log.loc[0,'RA']+' '+sci_log.loc[0,'DEC'], unit=(u.hourangle, u.deg))
+						stxt = stxt.replace('[STANDARD_{}]'.format(x),str(sci_log['LIT_{}'.format(x)].iloc[0]))
+				stdcoord = SkyCoord(sci_log['RA'].iloc[0]+' '+sci_log['DEC'].iloc[0], unit=(u.hourangle, u.deg))
 				sep = stdcoord.separation(srccoord).degree
 				stxt = stxt.replace('[DELTA_ANGLE]','{:.2f} deg'.format(sep))
 
@@ -572,7 +572,7 @@ def makeQApage(
 	try: 
 		with open(outfile,'w') as f: f.write(output_text)
 		logger.info(' Saved QA page to {}'.format(outfile))
-	except: logger.error('Unable to write QA page to {}; check path and permissions'.format(outfile))
+	except: raise pySpextoolError('Unable to write QA page to {}; check path and permissions'.format(outfile))
 
 
 # copy entire tree to a separate output folder if specified
