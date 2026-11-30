@@ -67,3 +67,27 @@ You will also need `pytest` and the test data in order to run the tests.
    ```
    git submodule update --init --recursive 
    ```
+
+### Test coverage and Codecov
+
+The fast CI workflow runs the non-slow pytest tests on Python 3.13 and
+generates a branch coverage report for `pyspextool`. It uploads the XML report
+to Codecov with a Python-version flag; Codecov's `carryforward` setting retains
+the latest coverage for a flag when it is not uploaded for a commit. Upload
+errors do not fail the job, but failing tests still do. The weekly workflow
+runs the tests separately on multiple Python versions without a Codecov upload.
+
+Codecov's project coverage describes the whole measured codebase; patch coverage
+describes changed lines. Previously both checks used `target: auto` and a 1%
+threshold, so a small drop in project coverage or a patch with insufficient
+coverage could produce a failing check. Both status checks are now disabled in
+`codecov.yml`, while the Codecov report and PR comment remain available for
+review. Given the existing sparse coverage, use those reports to identify useful
+tests and improve coverage incrementally rather than requiring every PR to
+increase the percentage. Revisit advisory targets as coverage improves.
+
+**Repository administrators:** remove `codecov/project`, `codecov/patch`, and
+any other Codecov checks from required status checks in branch protection rules
+and rulesets. Disabling checks in this file cannot change those GitHub settings;
+otherwise a missing required check can itself prevent merging. Keep the test
+job required if desired.
