@@ -309,10 +309,11 @@ def pyspextool_setup(
     return  # setup.state
 
 
-def set_paths(raw_path:str,
-              cal_path:str,
-              proc_path:str,
-              qa_path:str):
+def set_paths(raw_path:str=None,
+              cal_path:str=None,
+              proc_path:str=None,
+              qa_path:str=None,
+              default:str='./'):
 
     """
     Set the pyspextool paths
@@ -348,31 +349,23 @@ def set_paths(raw_path:str,
     # Modify the paths based on the user requests.
 
     if raw_path is not None:
-
         raw_path = check_path(raw_path, make_absolute=True)
-
     setup.state["raw_path"] = raw_path
     logger.debug(f"Set raw_path to {raw_path}")
 
     if cal_path is not None:
-
         cal_path = check_path(cal_path, make_absolute=True)
-
     setup.state["cal_path"] = cal_path
     logger.debug(f"Set cal_path to {cal_path}")
                                     
     if proc_path is not None:
-
         proc_path = check_path(proc_path, make_absolute=True)
-                                        
     setup.state["proc_path"] = proc_path
     logger.debug(f"Set proc_path to {proc_path}")
 
 
     if qa_path is not None:
-
         qa_path = check_path(qa_path, make_absolute=True)
-
     setup.state["qa_path"] = qa_path
     logger.debug(f"Set qa_path to {qa_path}")
     
