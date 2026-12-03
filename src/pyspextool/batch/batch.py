@@ -2678,7 +2678,7 @@ def batchReduce(
 				tsuf = '{}-{}'.format(tmp[0],tmp[-1])
 				name=str(spar['NAME'])
 				for k in [' ','_','/']: name=name.replace(k,'-')
-				for k in [',',':',';','.']: name=name.replace(k,'')
+				for k in [',',':',';','.','#']: name=name.replace(k,'')
 				date = formatDate(parameters['UT_DATE'])
 
 # calibrated and combined data

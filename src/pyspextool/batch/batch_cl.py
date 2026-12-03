@@ -9,11 +9,12 @@
 
 import argparse
 import copy
-import os
-import pandas
-import sys
 import logging
 logger = logging.getLogger(__name__)
+import os
+import pandas as pd
+from pathlib import Path
+import sys
 
 from pyspextool.batch import batch, qa
 from pyspextool.pyspextoolerror import pySpextoolError
@@ -26,6 +27,11 @@ AUTHORS = [
 	'Vivian Liu'
 	'Jean Marroquin',
 	'Evan Watson']
+
+# quick file check
+def file_status(file):
+	stat = Path(file).stat()
+	return (stat.st_mtime,stat.st_size)
 
 class runBatch():
 	def __init__(self):
@@ -42,6 +48,7 @@ class runBatch():
 			required=False, help='set driver file name (default is "driver.txt")')
 		parser.add_argument('-f', metavar='folder-name', nargs=1, default='',
 			required=False, help='set to folder to be expanded (default is {} for legacy and {} for irsa'.format(batch.LEGACY_FOLDER,batch.IRSA_FOLDER))
+# removed Nov 2026
 		# parser.add_argument('--test', action='store_true',default=False,
 		# 	required=False, help='set to test the pyspextool installation')
 		parser.add_argument('--organize', action='store_true',default=False,
@@ -54,12 +61,14 @@ class runBatch():
 			required=False, help='set to just save a log file')
 		parser.add_argument('--rebuild-log', action='store_true',default=False,
 			required=False, help='set to rebuild the log file')
+		parser.add_argument('--update-log', action='store_true',default=False,
+			required=False, help='set to update the log html file (e.g., if a change is made to log csv file)')
 		parser.add_argument('--only-driver', action='store_true',default=False,
 			required=False, help='set to just generate driver file')
 		parser.add_argument('--rebuild-driver', action='store_true',default=False,
 			required=False, help='set to rebuild the driver file from the log')
 		parser.add_argument('--only-cals', action='store_true',default=False,
-			required=False, help='set to just process calibration files (skip log or driver generation, spectraa reduction)')
+			required=False, help='set to just process calibration files (skip log or driver generation, spectra reduction)')
 		parser.add_argument('--no-cals', action='store_true',default=False,
 			required=False, help='set to skip calibration file creation (happens by default')
 		parser.add_argument('--only-profile', action='store_true',default=False,
@@ -222,13 +231,15 @@ class runBatch():
 				batch.log_to_html(log_file)
 
 # query to pause and check log
-				if args['no_pause']==False and args['only_log']==False: 
+				if args['no_pause']==False and args['only_log']==False:
+					state0 = file_status(log_file)
 					txt = input('\n\nCheck the LOG FILES {} and {} and press return when you are ready to proceed, or type CNTL-C to abort...\n\n'.format(log_file_prefix+'.csv',log_file_prefix+'.html'))
+					if file_status(log_file) != state0: batch.log_to_html(log_file)
 
 		else: logger.info(' log file {} already exists; use --rebuild-log to rebuild'.format(log_file))
 
 # make html if needed
-		if os.path.exists(log_file.replace('.csv','.html'))==False: batch.log_to_html(log_file)
+		if os.path.exists(log_file.replace('.csv','.html'))==False or args['update_log']==True: batch.log_to_html(log_file)
 
 # only log ==> quit
 		if args['only_log']==True: 
@@ -248,7 +259,7 @@ class runBatch():
 		# if makedriver==False and args['rebuild_driver']==True and args['only_cals']==False and args['only_extract']==False and args['only_fluxtell']==False and args['only_calibrate']==False and args['only_qa']==False: makedriver=True
 		# if makedriver==True:
 				if os.path.exists(log_file)==True: 
-					dp = pandas.read_csv(log_file)
+					dp = pd.read_csv(log_file)
 				else:
 					dp = batch.processFolder(folders[0])
 					logger.info('\nWARNING: could not find log file {}, this may be a problem later'.format(log_file))
