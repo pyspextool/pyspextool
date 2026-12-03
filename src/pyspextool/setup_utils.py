@@ -349,29 +349,30 @@ def _load_parameters(
     # Store the modified toml file.
 
     setup.state["toml_parameters"] = {"toml_fullpath": fullpath, **result}
-    if raw_path is not None:
-        raw_path = check_path(raw_path, make_absolute=True)
-    setup.state["raw_path"] = raw_path
-    logger.debug(f"Set raw_path to {raw_path}")
 
-    if cal_path is not None:
-        cal_path = check_path(cal_path, make_absolute=True)
-    setup.state["cal_path"] = cal_path
-    logger.debug(f"Set cal_path to {cal_path}")
+#    if raw_path is not None:
+#        raw_path = check_path(raw_path, make_absolute=True)
+#    setup.state["raw_path"] = raw_path
+#    logger.debug(f"Set raw_path to {raw_path}")
+#
+#    if cal_path is not None:
+#        cal_path = check_path(cal_path, make_absolute=True)
+#    setup.state["cal_path"] = cal_path
+#    logger.debug(f"Set cal_path to {cal_path}")
+#
+#    if proc_path is not None:
+#        proc_path = check_path(proc_path, make_absolute=True)
+#    setup.state["proc_path"] = proc_path
+#    logger.debug(f"Set proc_path to {proc_path}")
+#
+#    if qa_path is not None:
+#        qa_path = check_path(qa_path, make_absolute=True)
+#    setup.state["qa_path"] = qa_path
+#    logger.debug(f"Set qa_path to {qa_path}")
 
-    if proc_path is not None:
-        proc_path = check_path(proc_path, make_absolute=True)
-    setup.state["proc_path"] = proc_path
-    logger.debug(f"Set proc_path to {proc_path}")
-
-    if qa_path is not None:
-        qa_path = check_path(qa_path, make_absolute=True)
-    setup.state["qa_path"] = qa_path
-    logger.debug(f"Set qa_path to {qa_path}")
-
-    #
-    # Now ensure that `raw_path` does not equal any of the other paths
-    #
+#    #
+#    # Now ensure that `raw_path` does not equal any of the other paths
+#    #
 
     # Now store the ones that will not be changed every again.
 
