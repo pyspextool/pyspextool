@@ -18,7 +18,7 @@ dependencies = [
     "importlib_resources; python_version < '3.11'",
     "git-lfs",
     "astroquery >0.4.8",
-    "specutils",
+    "specutils>=2.0",
     "regions",
     "dust_extinction",
     "jinja2",

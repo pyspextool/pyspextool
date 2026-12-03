@@ -30,6 +30,28 @@ Python code to reduce data obtained with the SpeX spectrograph.
    pip install jupyterlab
    ```
 
+## Reading pyspextool spectra with specutils
+
+Import the reader to register the `pyspextool` format, then use `Spectrum`
+for a file containing one order and one aperture:
+
+```python
+import pyspextool.io.specutils
+from specutils import Spectrum, SpectrumList
+
+spectrum = Spectrum.read("prism.fits", format="pyspextool")
+spectra = SpectrumList.read("sxd.fits", format="pyspextool")
+```
+
+`SpectrumList` also reads single-spectrum files. It keeps each order and
+aperture separate, including when their wavelength arrays have different
+lengths. Wavelength padding is removed; flux uncertainties are standard
+deviations and nonzero flags become a boolean mask. Each spectrum's `meta`
+contains the original FITS `header`, physical `order`, one-based `aperture`,
+and the original per-pixel `bitmask`. Non-finite flux values are also masked.
+Reading is explicit (`format="pyspextool"`); importing the module does not
+change automatic format detection for other FITS files.
+
 
 ## Instructions for using the example notebooks
 
