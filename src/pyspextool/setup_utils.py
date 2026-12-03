@@ -14,10 +14,14 @@ from importlib.resources import files  # Python 3.10+
 from importlib.metadata import version, PackageNotFoundError
 
 parent_logger = logging.getLogger("pyspextool")
-parent_logger.setLevel(logging.DEBUG)  # Set the default level of the parent logger
+parent_logger.setLevel(
+    logging.DEBUG
+)  # Set the default level of the parent logger
 
 logger = logging.getLogger(__name__)
-logger.debug(f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }")
+logger.debug(
+    f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
+)
 
 msg = f"logger.parent.name: {logger.parent.name}, logger.parent.level: {logger.parent.level}"
 logger.debug(msg)
@@ -50,7 +54,7 @@ def pyspextool_setup(
     proc_path: str = None,
     qa_path: str = None,
     raw_fits_extension: str = None,
-    raw_fits_suffix:str=None,
+    raw_fits_suffix: str = None,
     verbose: bool = None,
     qa_show: bool = None,
     qa_showscale: float = None,
@@ -174,7 +178,9 @@ def pyspextool_setup(
 
     message = " pySpextool Setup"
     logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
-    logger.debug(f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }")
+    logger.debug(
+        f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
+    )
 
     #
     # Get the package path
@@ -352,18 +358,17 @@ def _load_parameters(
         cal_path = check_path(cal_path, make_absolute=True)
     setup.state["cal_path"] = cal_path
     logger.debug(f"Set cal_path to {cal_path}")
-                                    
+
     if proc_path is not None:
         proc_path = check_path(proc_path, make_absolute=True)
     setup.state["proc_path"] = proc_path
     logger.debug(f"Set proc_path to {proc_path}")
 
-
     if qa_path is not None:
         qa_path = check_path(qa_path, make_absolute=True)
     setup.state["qa_path"] = qa_path
     logger.debug(f"Set qa_path to {qa_path}")
-    
+
     #
     # Now ensure that `raw_path` does not equal any of the other paths
     #
@@ -412,7 +417,9 @@ def _set_instrument() -> None:
     # Now get the instrument file and load
     #
 
-    instrument_info_file = os.path.join(instrument_data_path, instrument_name + ".dat")
+    instrument_info_file = os.path.join(
+        instrument_data_path, instrument_name + ".dat"
+    )
 
     check_file(instrument_info_file)
 
@@ -426,7 +433,9 @@ def _set_instrument() -> None:
     setup.state["suffix"] = instrument_info["SUFFIX"]
     setup.state["nint"] = instrument_info["NINT"]
     setup.state["extract_keywords"] = instrument_info["KEYWORDS"]
-    setup.state["combine_ignore_keywords"] = instrument_info["COMBINE_IGNORE_KEYWORDS"]
+    setup.state["combine_ignore_keywords"] = instrument_info[
+        "COMBINE_IGNORE_KEYWORDS"
+    ]
     setup.state["telluric_ignore_keywords"] = instrument_info[
         "TELLURIC_IGNORE_KEYWORDS"
     ]
@@ -473,13 +482,13 @@ def _set_instrument() -> None:
 
 
 def _set_paths(
-        raw_path: str, 
-        cal_path: str, 
-        proc_path: str, 
-        qa_path: str,
-        default:str='./') -> None:
-
-  """
+    raw_path: str,
+    cal_path: str,
+    proc_path: str,
+    qa_path: str,
+    default: str = "./",
+) -> None:
+    """
     Set the pyspextool paths
 
     Parameters
@@ -596,15 +605,15 @@ def _set_plotinfo():
     setup.plots["portrait_size"] = np.array(plots["portrait_size"])
 
     qafile_info = {
-        "plot_number":None,
+        "plot_number": None,
         "figure_size": setup.plots["landscape_size"],
         "font_size": setup.plots["font_size"],
-        "scale":1,
+        "scale": 1,
         "spectrum_linewidth": setup.plots["zoomspectrum_linewidth"],
         "spine_linewidth": setup.plots["spine_linewidth"],
         "extension": setup.plots["qa_extension"],
         "path": setup.state["qa_path"],
-        "filename_root":'',
+        "filename_root": "",
         "xlabel": "",
         "title": "",
     }
@@ -613,7 +622,7 @@ def _set_plotinfo():
         "plot_number": 0,
         "figure_size": (0, 0),
         "font_size": 12,
-        "scale":1,
+        "scale": 1,
         "spectrum_linewidth": setup.plots["zoomspectrum_linewidth"],
         "spine_linewidth": setup.plots["spine_linewidth"],
         "block": setup.state["toml_parameters"]["setup"]["qa_showblock"],
