@@ -45,9 +45,10 @@ def extract(
     bg_regions:str=None,
     bg_fitdegree:int=0,
     psf_radius:int | float=None,
-    fix_badpixels:bool=True,
+    fix_badpixels:bool=None,
     use_meanprofile:bool=None,
-    badpixel_threshold:int | float=None,                    
+    badpixel_threshold:int | float=None,                                  
+    noextract:bool=None,
     verbose:bool=None,
     qa_show:bool=None,
     qa_showscale:float | int=None,
@@ -530,6 +531,11 @@ def extract(
             qa_showscale=parms['qa_showscale'],
             qa_showblock=parms['qa_showblock'],
         )
+
+        # INSERT BREAK IF WE DON'T WANT TO EXTRACT - JUST GENERATE QA IMAGES
+        if noextract==True: return
+
+        # Identify apertures
 
         # Identify apertures
 
