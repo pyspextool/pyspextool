@@ -55,10 +55,10 @@ pd.set_option('mode.chained_assignment',None) # suppress pandas warnings
 # imports from other parts of pyspextool
 import pyspextool as ps
 from pyspextool import config as setup
+from pyspextool.io.read import read_flat_fits
 from pyspextool.batch import qa
-from pyspextool.extract.flat import read_flat_fits
 from pyspextool.io.files import extract_filestring,make_full_path
-from pyspextool.io.read_spectra_fits import read_spectra_fits
+from pyspextool.io.read import read_spectra_fits
 from pyspextool.utils.arrays import numberList
 from pyspextool.io.simbad_mirrors import simbad_available
 from pyspextool.pyspextoolerror import pySpextoolError

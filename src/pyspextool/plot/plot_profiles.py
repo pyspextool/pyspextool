@@ -6,25 +6,27 @@ import numpy.typing as npt
 
 from pyspextool.io.check import check_parameter
 from pyspextool.plot.limits import get_spectra_range
-from pyspextool.extract.extraction import make_aperture_mask
+from pyspextool.extract.core import make_aperture_mask
 
 
-def plot_profiles(profiles:list,
-                  slith_arc:int | float,
-                  doorders:npt.ArrayLike,
-                  aperture_positions:npt.ArrayLike=None,
-                  aperture_signs:npt.ArrayLike=None,
-                  aperture_radii:npt.ArrayLike=None,
-                  psf_radius=None,
-                  bg_regions:str=None,
-                  bg_annulus:list=None,
-                  profile_size:tuple=(6,4),
-                  profilestack_max:int=4,                  
-                  font_size:int=12,               
-                  output_fullpath:str=None,
-                  showblock:bool=False,
-                  showscale:float | int=None,
-                  plot_number:int=None):
+def plot_profiles(
+        profiles:list,
+        slith_arc:int | float,
+        doorders:npt.ArrayLike,
+        aperture_positions:npt.ArrayLike=None,
+        aperture_signs:npt.ArrayLike=None,
+        aperture_radii:npt.ArrayLike=None,
+        psf_radius=None,
+        bg_regions:str=None,
+        bg_annulus:list=None,
+        profile_size:tuple=(6,4),
+        profilestack_max:int=4,                  
+        font_size:int=12,               
+        output_fullpath:str=None,
+        showblock:bool=False,
+        showscale:float | int=None,
+        plot_number:int=None
+):
 
     """
     To plot the profiles.
@@ -65,29 +67,38 @@ def plot_profiles(profiles:list,
     #  Check parameters
     #
 
-    check_parameter('plot_profiles', 'profiles', profiles, 'list')
+    # fmt: off
 
-    check_parameter('plot_profiles', 'slith_arc', slith_arc,['int', 'float'])
+    check_parameter('plot_profiles', 'profiles', 
+                    profiles, 'list')
 
-    check_parameter('plot_profiles', 'doorders', doorders, 'ndarray')
+    check_parameter('plot_profiles', 'slith_arc', 
+                    slith_arc,['int', 'float'])
+
+    check_parameter('plot_profiles', 'doorders', 
+                    doorders, 'ndarray')
     
+    # fmt: on
+
     if output_fullpath is not None:
 
         # Write the plot to disk.
 
-        doplot(None,
-               profile_size,
-               profilestack_max,
-               font_size,
-               profiles,
-               slith_arc,
-               doorders,
-               aperture_positions=aperture_positions,
-               aperture_signs=aperture_signs,               
-               aperture_radii=aperture_radii,
-               psf_radius=psf_radius,
-               bg_regions=bg_regions,
-               bg_annulus=bg_annulus)
+        doplot(
+            None,
+            profile_size,
+            profilestack_max,
+            font_size,
+            profiles,
+            slith_arc,
+            doorders,
+            aperture_positions=aperture_positions,
+            aperture_signs=aperture_signs,               
+            aperture_radii=aperture_radii,
+            psf_radius=psf_radius,
+            bg_regions=bg_regions,
+            bg_annulus=bg_annulus
+        )
 
         pl.savefig(output_fullpath)
         pl.close()
@@ -97,38 +108,43 @@ def plot_profiles(profiles:list,
         # Display the image to the screen.
 
 
-        doplot(plot_number,
-               (profile_size[0]*showscale,profile_size[1]*showscale),
-               profilestack_max,
-               font_size*showscale,
-               profiles,
-               slith_arc,
-               doorders,
-               aperture_positions=aperture_positions,
-               aperture_signs=aperture_signs,                              
-               aperture_radii=aperture_radii,
-               psf_radius=psf_radius,
-               bg_regions=bg_regions,
-               bg_annulus=bg_annulus)               
+        doplot(
+            plot_number,
+            (profile_size[0]*showscale,profile_size[1]*showscale),
+            profilestack_max,
+            font_size*showscale,
+            profiles,
+            slith_arc,
+            doorders,
+            aperture_positions=aperture_positions,
+            aperture_signs=aperture_signs,                              
+            aperture_radii=aperture_radii,
+            psf_radius=psf_radius,
+            bg_regions=bg_regions,
+            bg_annulus=bg_annulus
+        )               
         
         pl.show(block=showblock)
         if showblock is False: pl.pause(1)
 
 
        
-def doplot(plot_number,
-           profile_size,
-           profilestack_max,
-           font_size,
-           profiles,
-           slith_arc,
-           doorders,
-           aperture_positions=None,
-           aperture_signs=None,                          
-           aperture_radii=None,
-           psf_radius=None,
-           bg_regions=None,
-           bg_annulus=None):
+def doplot(
+        plot_number,
+        profile_size,
+        profilestack_max,
+        font_size,
+        profiles,
+        slith_arc,
+        doorders,
+        aperture_positions=None,
+        aperture_signs=None,                          
+        aperture_radii=None,
+        psf_radius=None,
+        bg_regions=None,
+        bg_annulus=None
+):
+
 #
 #    """
 #    Executes the plot indpendent of the device

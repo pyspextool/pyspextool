@@ -1,54 +1,34 @@
+from pyspextool import config as setup
+from pyspextool.telluric import config 
+import logging
 import numpy as np
 import numpy.typing as npt
-import logging
-import matplotlib.pyplot as pl
 import os
+import matplotlib.pyplot as pl
 
-from pyspextool import config as setup
+from pyspextool.io.check import check_parameter, check_range
+from pyspextool.io import toml
+from pyspextool.utils.arrays import find_index
 from pyspextool.pyspextoolerror import pySpextoolError
-from pyspextool.telluric import config
-from pyspextool.io.check import check_parameter, check_range, check_qakeywords
 from pyspextool.fit.fit_peak1d import fit_peak1d
 from pyspextool.fit.polyfit import poly_1d
-from pyspextool.utils.arrays import find_index
 from pyspextool.telluric.qaplots import plot_normalize_line
 
 def normalize_line(
-    order:int,
-    line_wavelength:float,
-    resolving_power:int | float,
-    wavelength_range:npt.ArrayLike,
-    fit_type:str,
-    poly_degree:int,
     verbose:bool=None,
     qa_show:bool=None,
     qa_showscale:float=None,
     qa_showblock:bool=None,
-    qa_write:bool=None):
+    qa_write:bool=None,
+):
 
     """
-    To normalize a spectrum around a line for RV/deconvolution work
+    To normalize a spectrum around a single absorption line.
+
+    The function fits a polynomial continuum and either a Lorentzian or Gaussian line.
 
     Parameters
     ----------
-    order : int
-        The order number with the line to be fit.
-
-    line_wavelength : float
-        The wavelength of the line to be fit.
-
-    resolving_power : int or float
-        The resolving power of the spectrum.
-    
-    wavelength_range : ndarray
-        An (2,) array of wavelenths that encompose the region to be fit.
-
-    fit_type : {'lorentzian', 'gaussian'}
-        The type of function to fit to the line.
-    
-    poly_degree : int
-        The polynomial degree to fit the continuum with (deg=1 -> line).
-
     verbose : {None, True, False}
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
@@ -75,8 +55,14 @@ def normalize_line(
            
     Returns
     -------
-    None
-    Load data into memory and writes QA plots to disk.
+    dict
+        `"_normalize_line_qafile_fullpath"` : str, NoneType
+            The fullpath to the QA file.
+
+    Notes
+    -----
+
+    The function sets the following variables.
 
         config.state['normalized_line_wavelength']
         config.state['normalized_line_flux']
@@ -92,31 +78,14 @@ def normalize_line(
     
     if config.state['load_done'] is False:
 
-        message = "Spectra have not been loaded.  Please run load_standard.py."
+        message = "Spectra have not been loaded.  Please run _load_standard.py."
         raise pySpextoolError(message)
 
     #
     # Check the parameters and keywords
     #
 
-    check_parameter('prepare_line', 'order', 
-                    order, 'int')
-
-    check_parameter('prepare_line', 'line_wavelength', 
-                    line_wavelength, 'float')
-
-    check_parameter('prepare_line', 'resolving_power', 
-                    resolving_power, ['int', 'float'])
-    
-    check_parameter('prepare_line', 'wavelength_range', 
-                    wavelength_range, ['ndarray','list','tuple'])
-    
-    check_parameter('prepare_line', 'fit_type', 
-                    fit_type, 'str',
-                    possible_values=['gaussian','lorentzian'])    
-    
-    check_parameter('prepare_line', 'poly_degree', 
-                    poly_degree, 'int')
+    # fmt: off
 
     check_parameter('prepare_line', 'verbose', 
                     verbose, ['NoneType','bool'])
@@ -133,18 +102,27 @@ def normalize_line(
     check_parameter('prepare_line', 'qa_write', 
                     qa_write, ['NoneType','bool'])
 
-    qa = check_qakeywords(
-        verbose=verbose,
-        show=qa_show,
-        showscale=qa_showscale,
-        showblock=qa_showblock,
-        write=qa_write)
+    # fmt: on
+
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'setup.verbose':verbose},
+        {'setup.qa_show':qa_show},
+        {'setup.qa_write':qa_write},
+        {'setup.qa_showscale':qa_showscale},
+        {'setup.qa_showblock':qa_showblock},
+    )
 
     #
     # log the operation
     #
     
-    logging.info(" Normalizing continuum in order "+str(order)+".")
+    logging.info(
+        " Normalizing continuum in order "+
+        str(config.state['deconvolution_line_order'])+"."
+    )
 
     #
     # Get set up for the normalization
@@ -152,7 +130,10 @@ def normalize_line(
     
     # Find the order given the modeinfo file
 
-    z_order = np.where(config.state['standard_orders'] == order)
+    z_order = np.where(
+        config.state['standard_orders'] == 
+        config.state['deconvolution_line_order']
+    )
 
     # Store values in shorter variable names for ease
     
@@ -160,18 +141,9 @@ def normalize_line(
     flux = np.squeeze(config.state['standard_spectra'][z_order,1,:])
     xlabel = config.state['latex_xlabel']
     title = config.state['standard_name']+', '+\
-        config.state['instrument_mode']+' Order '+str(order)+', degree='+\
-        str(poly_degree)
-
-    #
-    # Determine if wavelength_range is monotonically increasing
-    #
-
-    if wavelength_range[1] <= wavelength_range[0]:
-        
-        message = "The fit range, "+str(wavelength_range)+\
-            ", is not monotonic."
-        raise pySpextoolError(message)
+        config.state['instrument_mode']+' Order '+\
+        str(config.state['deconvolution_line_order'])+', degree='+\
+        str(config.state['deconvolution_continuum_fit_degree'])
 
     #
     # Check to make sure the two values fall within the wavelength range of
@@ -181,13 +153,23 @@ def normalize_line(
     min = float(np.nanmin(wavelength))
     max = float(np.nanmax(wavelength))
     
-    check_range(wavelength_range[0],[min,max],'gtlt','wavelength_range[0]')
-    check_range(wavelength_range[1],[min,max],'gtlt','wavelength_range[1]')    
+    check_range(
+        config.state['deconvolution_continuum_fit_range'][0],
+        [min,max],
+        'gtlt',
+        'deconvolution_continuum_fit_range[0]'
+    )
+    check_range(
+        config.state['deconvolution_continuum_fit_range'][1],
+        [min,max],
+        'gtlt',
+        'deconvolution_continuum_fit_range[1]'
+    )    
        
     # Cut the region out of the order
 
-    zleft = (wavelength > wavelength_range[0])
-    zright = (wavelength < wavelength_range[1])
+    zleft = (wavelength > config.state['deconvolution_continuum_fit_range'][0])
+    zright = (wavelength < config.state['deconvolution_continuum_fit_range'][1])
         
     zselection = np.logical_and(zleft,zright)
 
@@ -196,18 +178,29 @@ def normalize_line(
     
     # Fit the line and continuum
 
-    idx = find_index(wavelength,line_wavelength)
-    p0 = np.array([flux[int(idx)],line_wavelength,1/float(resolving_power)])
-    p0 = np.pad(p0,(0,poly_degree+1),constant_values=0.0)
+    idx = find_index(
+        wavelength,
+        config.state['deconvolution_line'],
+    )
+    p0 = np.array(
+        [flux[int(idx)],
+         config.state['deconvolution_line'],
+         1/float(config.state['resolving_power'])]
+    )
+    p0 = np.pad(
+        p0,
+        (0,config.state['deconvolution_continuum_fit_degree']+1),
+        constant_values=0.0)
 
     result = fit_peak1d(
         wavelength,
         flux,
-        type=fit_type,
+        type=config.state['deconvolution_line_fit_type'],
         negative=True,
         p0=p0,
-        nparms=3+poly_degree+1,
-        robust={'thresh':4, 'eps':0.1})
+        nparms=3+config.state['deconvolution_continuum_fit_degree']+1,
+        robust={'thresh':4, 'eps':0.1}
+    )
 
     continuum_coefficients = result['parms'][3:]
     line_center = float(result['parms'][1])
@@ -223,7 +216,7 @@ def normalize_line(
     config.state['normalizedline_fluxes'] = normalized_flux
     config.state['normalizedline_linecenter'] = line_center
 
-    if fit_type == 'gaussian':
+    if config.state['deconvolution_line_fit_type'] == 'gaussian':
 
         config.state['normalizedline_fwhm'] = 2.354*line_halfwidth
 
@@ -235,12 +228,16 @@ def normalize_line(
     # Make the QA plot
     #
 
-    if qa['show'] is True:
+    outputs = {'normalize_line_qafile_fullpath':None}
 
-        figure_size = (setup.plots['portrait_size'][0]*qa['showscale'],
-                       setup.plots['portrait_size'][1]*qa['showscale'])
+    if parms['qa_show'] is True:
 
-        font_size = setup.plots['font_size']*qa['showscale']
+        figure_size = (
+            setup.plots['portrait_size'][0]*parms['qa_showscale'],
+            setup.plots['portrait_size'][1]*parms['qa_showscale']
+        )
+
+        font_size = setup.plots['font_size']*parms['qa_showscale']
         
         plot_normalize_line(
             setup.plots['normalize_order'],
@@ -256,14 +253,15 @@ def normalize_line(
             line_halfwidth,
             continuum,
             plot_xlabel=xlabel,
-            plot_title=title)
+            plot_title=title
+        )
         
         pl.show(block=qa['showblock'])
         if qa['showblock'] is False:
 
             pl.pause(1)
         
-    if qa['write'] is True:
+    if parms['qa_write'] is True:
 
         plot_normalize_line(
             None,
@@ -279,13 +277,21 @@ def normalize_line(
             line_halfwidth,
             continuum,
             plot_xlabel=xlabel,
-            plot_title=title)
+            plot_title=title
+        )
 
-        pl.savefig(os.path.join(setup.state['qa_path'],
-                                config.state['telluric_output_filename']+ \
-                                '_normalization' + \
-                                setup.state['qa_extension']))
+        output_fullpath =  os.path.join(
+            setup.state['qa_path'],
+            config.state['telluric_outputfile_rootname']+ \
+            '_normalization' + \
+            setup.plots['qa_extension'],
+        )
+        
+        pl.savefig(output_fullpath)
+
         pl.close()
+
+        outputs['_normalize_line_qafile_fullpath'] = output_fullpath
 
     #
     # Set the done variable
@@ -294,3 +300,5 @@ def normalize_line(
     config.state['normalize_done'] = True
 
         
+    return outputs
+
