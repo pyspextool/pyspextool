@@ -2,7 +2,8 @@ import importlib
 import numpy as np
 import pyspextool as ps
 from pyspextool import config as setup
-from pyspextool.extract.flat import read_flatcal_file, locate_orders
+from pyspextool.extract.core import locate_orders
+from pyspextool.io.read import read_flatcal_file
 
 
 def test_locate_orders():

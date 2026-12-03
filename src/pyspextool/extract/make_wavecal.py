@@ -2,36 +2,38 @@ import importlib
 import os
 import numpy as np
 import logging
+import importlib
 
 from pyspextool import config as setup
 from pyspextool.extract import config as extract
-from pyspextool.io.check import check_parameter, check_qakeywords
-from pyspextool.extract.flat import read_flat_fits
+from pyspextool.io.check import check_parameter, check_sansfits
 from pyspextool.io.files import files_to_fullpath
-from pyspextool.extract import wavecal
-from pyspextool.extract.extraction import extract_1dxd
+from pyspextool.io import toml, read, write
+from pyspextool.extract import core
 from pyspextool.plot.plot_image import plot_image
-from pyspextool.utils.math import scale_data_stack
-from pyspextool.utils.math import median_data_stack
-from pyspextool.utils.math import combine_flag_stack
+from pyspextool.utils import math
 from pyspextool.pyspextoolerror import pySpextoolError
+from pyspextool.utils import math
+
+logger = logging.getLogger("pyspextool")
 
 def make_wavecal(
     arc_files:str | list,
-    flat_file:str,
-    output_filename:str,
+    flat_filename:str,
+    outputfile_rootname:str,
     sky_files:str=None,
-    linearity_correction=True,
+    correct_nonlinearity=None,
     detector_info:dict=None,
     use_stored_solution:bool=False,
     verbose:bool=None,
-    saturation_fraction:float=0.3,
-    ignore_saturation_error:bool=False,
+    saturation_fraction:float=None,
+    ignore_saturation_warning:bool=None,
     qa_show:bool=None,
     qa_showscale:float | int=None,
     qa_showblock:bool=None,
-    qa_write_findlines:bool=False,
-    qa_write:bool=None):
+    qa_write_findlines:bool=None,
+    qa_write:bool=None,
+):
 
 
     """
@@ -47,11 +49,12 @@ def make_wavecal(
         files[0] is a str giving the perfix, files[1] is a str giving the 
         index numbers of the files, e.g. ['spc', '1-2,5-10,13,14'].
         
-    flat_file : str
+    flat_filename : str
         The full path of a pySpextool flat field file.
 
-    output_filename : str
-        The filename of the wavecal file to written to disk.      
+    outputfile_rootname : str
+        The root of the filename (sans .fits) of the flat field image 
+        to write to disk.
 
     sky_files : str or list or None
         If type NoneType, then only arc files are required.
@@ -63,7 +66,8 @@ def make_wavecal(
         files[0] is a str giving the perfix, files[1] is a str giving the 
         index numbers of the files, e.g. ['spc', '1-2,5-10,13,14'].
 
-    linearity_correction : {True, False}
+    correct_nonlinearity : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to correct for non-linearity.
         Set to False to not correct for non-linearity.
 
@@ -74,70 +78,96 @@ def make_wavecal(
     use_stored_solution : {False, True}
         Set to True to use  the solution stored in the pyspextool cal file.  
 
-    saturation_fraction : float, default 0.3
+    saturation_fraction : float, default None
         The fraction of pixels identified as saturated within in order beyond 
         which a pySpextoolError will be thrown.  The wavelength calibration 
         is most likely bad.  
+        Set to None to default to the user or package .toml value.
    
-    ignore_saturation_error : {False, True}
+    ignore_saturation_warning : {None, False, True}
+        Set to None to default to the user or package .toml value.
         Set to True to ignore issues with saturation of lines.
         Set to False to throw a pySpextoolError error.  
 
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
+
     qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to show a QA plot on the screen.
         Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
 
     qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to write a QA plot to disk
         Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
-    
+
     qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to block the screen QA plot.
         Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
 
     qa_showscale : float or int, default=None
+        Set to None to default to the user or package .toml value.
         The scale factor by which to increase or decrease the default size of
-        the plot window which is (9,6).  This does affect plots written to disk.
-        Set to None to default to setup.state['qa_scale'].
-
+        the plot window.  This does NOT affect plots written to disk.
 
     Returns
     -------
-     None
-        Writes a pySpextool wavecal FITS file to disk.
+     dict
+        "make_wavecal_qafile_wavecalimage_fullpath" : str, default None
+            The full path to the wavecal image qafile.
+
+        "make_wavecal_qafile_skyimage_fullpath": str, default None
+            The full path to the skyimage image qafile.
+
+        "make_wavecal_qafile_pixelshift_fullpath": str, default None
+            The full path to the pixelshift image qafile.
+
+        "make_wavecal_qafile_residuals_fullpath": str, default None
+            The full path to the residuals image qafile.
+
+        "make_wavecal_fitsfile_wavecal_fullpath": str, default None
+            The full path to the wavecal FITS file.
         
     """
-    
+
+    # 
+    # Do standard checks
     #
+
     # Check parameters and keywords
-    #
+    # fmt: off
 
     check_parameter('make_wavecal', 'arc_files', 
                     arc_files, ['str', 'list'], list_types=['str','str'])
 
-    check_parameter('make_wavecal', 'flat_file', 
-                    flat_file, 'str')
+    check_parameter('make_wavecal', 'flat_filename', 
+                    flat_filename, 'str')
 
-    check_parameter('make_wavecal', 'output_filename', 
-                    output_filename, 'str')
+    check_parameter('make_wavecal', 'outputfile_rootname', 
+                    outputfile_rootname, 'str')
+
+    check_sansfits(outputfile_rootname, 'outputfile_rootname', 
+                   function='make_wavecal')
 
     check_parameter('make_wavecal', 'sky_files', 
                     sky_files, ['str', 'list','NoneType'], 
                     list_types=['str','str'])
 
-    check_parameter('make_wavecal', 'linearity_correction',
-                    linearity_correction, 'bool')
+    check_parameter('make_wavecal', 'correct_nonlinearity',
+                    correct_nonlinearity, ['NoneType', 'bool'])
 
     check_parameter('make_wavecal', 'detector_info', 
                     detector_info, ['dict', 'NoneType'])
+
+    check_parameter('make_wavecal', 'saturation_fraction', 
+                    saturation_fraction, ['float', 'NoneType'])
+
+    check_parameter('make_wavecal', 'ignore_saturation_warning', 
+                    ignore_saturation_warning, ['bool', 'NoneType'])
 
     check_parameter('make_wavecal', 'use_stored_solution',
                     use_stored_solution, 'bool')
@@ -157,22 +187,63 @@ def make_wavecal(
     check_parameter('get_wavecal', 'qa_write', 
                     qa_write, ['NoneType','bool'])
 
-    qa = check_qakeywords(
-        verbose=verbose,
-        show=qa_show,
-        showscale=qa_showscale,
-        showblock=qa_showblock,
-        write=qa_write)
+    # fmt: on
+
+    # Check user parameters against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'extract.make_wavecal.correct_nonlinearity':correct_nonlinearity},
+        {'extract.make_wavecal.saturation_fraction':saturation_fraction},
+        {'extract.make_wavecal.ignore_saturation_warning':
+         ignore_saturation_warning},
+        {'extract.make_wavecal.qa_write_findlines':qa_write_findlines},
+        {'setup.verbose':verbose},
+        {'setup.qa_write':qa_write},
+        {'setup.qa_show':qa_show},
+        {'setup.qa_showscale':qa_showscale},
+        {'setup.qa_showblock':qa_showblock})
+
+    # Set Verbosity
+
+    if parms["verbose"] is True:
+        logger.setLevel(logging.INFO)
+
+    else:
+        logger.setLevel(logging.ERROR)
 
     #
-    # Let the user know what you are doing.
+    # Now start the work
     #
+
+    outputs = {
+        "make_wavecal_qafile_wavecalimage_fullpath":None,
+        "make_wavecal_qafile_skyimage_fullpath":None,
+        "make_wavecal_qafile_pixelshift_fullpath":None,
+        "make_wavecal_qafile_residuals_fullpath":None,
+        "make_wavecal_fitsfile_wavecal_fullpath":None,
+    }
+
+    # Let the user know what you are doing.
 
     message = ' Generating Wavelength Solution'
     logging.info(message+'\n'+'-'*(len(message)+6)+'\n')
 
-    extract.load['wavecal']['output_filename'] = output_filename
-    extract.load['wavecal']['use_stored_solution'] = use_stored_solution
+    #
+    # Read the flat and wavecal info files
+    #
+
+    flat_fullpath = os.path.join(
+        setup.state['cal_path'],
+        flat_filename)
+
+    flat_info = read.read_flat_fits(flat_fullpath)
+
+    wavecal_fullpath = os.path.join(
+        setup.state['instrument_path'],
+        flat_info['mode'] + '_wavecalinfo.fits')
+
+    wavecal_info = read.read_wavecal_file(wavecal_fullpath)
 
     #
     # Create the image
@@ -180,16 +251,16 @@ def make_wavecal(
 
     # Create the file names
 
-    flat_fullpath = os.path.join(setup.state['cal_path'], flat_file)
-    
     result = files_to_fullpath(
         setup.state['raw_path'],
         arc_files,
         setup.state['nint'],
-        setup.state['suffix'],
-        setup.state['input_suffix'])
+        setup.state['raw_fits_suffix'],
+        setup.state['raw_fits_extension']
+    )
 
     arcs_fullpath = result[0]
+    arcs_filenames = result[2]
 
     if sky_files is not None:
 
@@ -197,8 +268,9 @@ def make_wavecal(
             setup.state['raw_path'],
             sky_files,
             setup.state['nint'],
-            setup.state['suffix'],
-            setup.state['input_suffix'])
+            setup.state['raw_fits_suffix'],
+            setup.state['raw_fits_extension']
+        )
 
         skys_fullpath = result[0]
 
@@ -209,74 +281,60 @@ def make_wavecal(
         skys_fullpath = None
         skys_filenames = None
 
-    #
-    # Create the image
-    #
+    # get the QA set up 
+
+
+    if parms['qa_write'] is True:
+
+        # Update the qafile_info dictionary in memory
+
+        qafile_info = setup.plots['qafile_info']
+        qafile_info['figure_size'] = setup.plots['square_size']
+        qafile_info['filename_root'] = outputfile_rootname
+
+    else:
+
+        qafile_info = None
+
+    if parms['qa_show'] is True:
+
+        # Update the qashow_info dictionary in memory
+
+        qashow_info = setup.plots['qashow_info']
+        qashow_info['plot_number'] = setup.plots['wavecal_image']
+        qashow_info['figure_size'] = setup.plots['square_size']
+        qashow_info['block'] = parms['qa_showblock']
+        qashow_info['scale'] = parms['qa_showscale']
+
+    else:
+
+        qashow_info = None
+        
+    # Merge the images
 
     result = _make_wavecal_image(
         arcs_fullpath,
         skys_fullpath,
-        linearity_correction,
+        parms['correct_nonlinearity'],
         detector_info,
-        flat_fullpath,
-        qa['verbose'],
-        setup.plots['wavecal_image'],
-        setup.plots['square_size'],
-        setup.plots['font_size'],
-        qa['show'],
-        qa['showscale'],
-        qa['showblock'],    
-        qa['write'])
+        flat_info,
+        wavecal_info,
+        parms['saturation_fraction'],
+        parms['ignore_saturation_warning'],
+        qafile_info=qafile_info,
+        qashow_info=qashow_info,
+    )
 
-    flatinfo = result[0]
-    wavecalinfo = result[1]
-    wavecal_image = result[2]
-    wavecal_mask = result[3]
-    
-    #
-    # Check for saturation of lines
-    #
+    wavecal_image = result["image"]
+    wavecal_mask = result["mask"]
+    result.pop("image")
+    result.pop("mask")
 
-    fractions = []
-    for i in range(flatinfo['norders']):
+    outputs["make_wavecal_qafile_wavecalimage_fullpath"] = \
+        result["qafile_wavecalimage_fullpath"]
 
-        zorder = np.where(flatinfo['ordermask'] == flatinfo['orders'][i])[0]
-        zsat   = np.where((wavecal_mask == 1) & 
-                          (flatinfo['ordermask'] == flatinfo['orders'][i]))[0]
-       
-        if len(zsat)/len(zorder) > saturation_fraction:
-
-            fractions.append(True)
-
-        else:
-
-            fractions.append(False)
-
-#    fractions[1] = True
-    saturated_orders = flatinfo['orders'][fractions]
-
-    if len(saturated_orders) > 0:
-
-        filename1 = extract.load['wavecal']['output_filename'] + \
-            '_image'+setup.state['qa_extension']
-
-        filename2 = extract.load['wavecal']['output_filename'] + \
-            '_findlines.pdf'
-
-
-        message = '>'+str(saturation_fraction*100)+'% of pixels in Order(s) '+\
-            ", ".join([str(x) for x in saturated_orders])+' are saturated.  '+\
-            'The wavelength calibration will most likely be useless so '+\
-            'please check the QA plot '+filename1+'.  Also '+\
-            "consider setting `qa_write_findlines` to True and inspecting "+\
-            'the QA plot '+filename2+' to ensure all lines are identified '+\
-            'properly.  Please choose unsaturated files for the wavelength '+\
-            'calibration To proceed without doing so, '+\
-            "set the `ignore_saturation_error` keyword to True."
-
-        if ignore_saturation_error is False:
-            
-            raise pySpextoolError(message)
+    outputs["make_wavecal_qafile_skyimage_fullpath"] = \
+        result["qafile_skyimage_fullpath"]
 
     #
     # Let's do the extraction of the wavecal image
@@ -284,12 +342,13 @@ def make_wavecal(
 
     # Create wavecal and spatcal images
 
-    result = wavecal.simulate_wavecal_1dxd(
-        flatinfo['ncols'],
-        flatinfo['nrows'],
-        flatinfo['edgecoeffs'],
-        flatinfo['xranges'],
-        flatinfo['slith_arc'])
+    result = core.simulate_wavecal_1dxd(
+        flat_info['ncols'],
+        flat_info['nrows'],
+        flat_info['edgecoeffs'],
+        flat_info['xranges'],
+        flat_info['slith_arc']
+    )
 
     wavecal_pixels = result[0]
     spatcal = result[1]
@@ -297,26 +356,28 @@ def make_wavecal(
     # Extract the spectra     
 
     
-    tracecoeffs = np.full((flatinfo['norders'], 2), 0)
-    tracecoeffs[:, 0] = flatinfo['slith_arc'] / 2
-    aperture_radii = np.full((flatinfo['norders'], 1), wavecalinfo['apradius'])
+    tracecoeffs = np.full((flat_info['norders'], 2), 0)
+    tracecoeffs[:, 0] = flat_info['slith_arc'] / 2
+    aperture_radii = np.full((flat_info['norders'], 1), 
+                             wavecal_info['apradius'])
 
     
-    message = ' Sum extracting 1 aperture in '+str(flatinfo['norders'])+\
+    message = ' Sum extracting 1 aperture in '+str(flat_info['norders'])+\
         ' orders (without background subtraction).'
     logging.info(message)
 
-    spectra = extract_1dxd(
+    spectra = core.extract_1dxd(
         wavecal_image,
         wavecal_mask,
-        flatinfo['ordermask'],
+        flat_info['ordermask'],
         wavecal_pixels,
         spatcal,
-        flatinfo['orders'],
+        flat_info['orders'],
         tracecoeffs,
         aperture_radii,
         np.full((1),1),
-        progressbar=qa['verbose'])
+        progressbar=parms['verbose']
+    )
 
     #
     # Find the pixel offset between these spectra and the disk spectra
@@ -324,41 +385,59 @@ def make_wavecal(
 
     # Get the anchor order and spectra.
 
-    z = np.sum(np.where(flatinfo['orders'] == wavecalinfo['xcororder']))
+    z = np.sum(np.where(flat_info['orders'] == wavecal_info['xcororder']))
 
-    xanchor = np.arange(int(wavecalinfo['xranges'][z, 0]),
-                        int(wavecalinfo['xranges'][z, 1] + 1), dtype=int)
-    fanchor = np.squeeze(wavecalinfo['spectra'][z, 1, :])
+    xanchor = np.arange(int(wavecal_info['xranges'][z, 0]),
+                        int(wavecal_info['xranges'][z, 1] + 1), dtype=int)
+    fanchor = np.squeeze(wavecal_info['spectra'][z, 1, :])
 
     # Get the source order
 
     xsource = np.squeeze(spectra[z][0, :])
     fsource = np.squeeze(spectra[z][1, :])
 
-    if qa['write'] is True:
+    # Get QA set up
 
-            filename = extract.load['wavecal']['output_filename'] + \
-                '_pixelshift'+setup.state['qa_extension']
-            fullpath = os.path.join(setup.state['qa_path'],filename)
+    if parms['qa_write'] is True:
+
+        qafile_info = setup.plots['qafile_info']
+        qafile_info['figure_size'] = setup.plots['landscape_size']
+        qafile_info['filename_root'] =  \
+            outputfile_rootname
+
+    else: 
+
+        qafile_info = None
+        
+    if parms['qa_show'] is True:
+
+        # Update the qashow_info dictionary in memory
+
+        qashow_info = setup.plots['qashow_info']
+        qashow_info['plot_number'] = setup.plots['pixel_shift']
+        qashow_info['figure_size'] = setup.plots['landscape_size']
+        qashow_info['block'] = parms['qa_showblock']
+        qashow_info['scale'] = parms['qa_showscale']
 
     else:
 
-        fullpath = None
+        qashow_info = None
 
-    offset = wavecal.get_spectral_pixelshift(
+    result = core.get_spectral_pixelshift(
         xanchor,
         fanchor,
         xsource,
         fsource,
-        qa_plotnumber=setup.plots['pixel_shift'],
-        qa_figuresize=setup.plots['portrait_size'],
-        qa_fontsize=setup.plots['font_size'],
-        qa_show=qa['show'],
-        qa_showscale=qa['showscale'],
-        qa_showblock=qa['showblock'],
-        qa_fullpath=fullpath,
+        qafile_info=qafile_info,
+        qashow_info=qashow_info,
         anchor_label='Stored Spectrum', 
-        source_label='Observed Spectrum')
+        source_label='Observed Spectrum'
+    )
+
+    offset = result["offset"]
+    outputs["make_wavecal_qafile_pixelshift_fullpath"] = \
+        result["qafile_pixelshift_fullpath"]
+
 
     #
     # Are we using the stored solution?
@@ -367,10 +446,9 @@ def make_wavecal(
     # Let's check to see what the wavecal file says as a function of the slit
     # width
     
-    z = wavecalinfo['slits'] == flatinfo['slitw_arc'] 
+    z = wavecal_info['slits'] == flat_info['slitw_arc'] 
 
-    use_stored_solution_wavecal = bool(wavecalinfo['usestored'][z])
-
+    use_stored_solution_wavecal = bool(wavecal_info['usestored'][z])
 
     # Now compare to the user request
        
@@ -384,52 +462,62 @@ def make_wavecal(
 
         # Get the line list to search for lines
 
-        filename = os.path.join(setup.state['instrument_path'], 
-                                wavecalinfo['linelist'])
+        filename = os.path.join(
+            setup.state['instrument_path'], 
+            wavecal_info['linelist']
+        )
 
-        lineinfo = wavecal.read_line_list(
+        line_info = read.read_line_list(
             filename,
-            delta_to_microns=True)
+            delta_to_microns=True
+        )
         
         #  Determine the guess position and search range for each
     
-        lineinfo = wavecal.get_line_guess_position(
-            wavecalinfo['spectra'],
-            wavecalinfo['orders'],
-            wavecalinfo['xranges'],
-            lineinfo)
+        line_info = core.get_line_guess_position(
+            wavecal_info['spectra'],
+            wavecal_info['orders'],
+            wavecal_info['xranges'],
+            line_info
+        )
         
         # Add the shift offset to the results
 
-        lineinfo['xguess'] = lineinfo['xguess'] + offset
-        lineinfo['range_min_xguess'] = lineinfo['range_min_xguess'] + offset
-        lineinfo['range_max_xguess'] = lineinfo['range_max_xguess'] + offset
+        line_info['xguess'] +=  offset
+        line_info['range_min_xguess'] += offset
+        line_info['range_max_xguess'] += offset
 
+        #
         # Now find the lines
+        #
 
         logging.info(' Finding the lines.')
 
+        # Get QA set up
+
         if qa_write_findlines is True:
 
-            filename = extract.load['wavecal']['output_filename'] + \
-                '_findlines.pdf'
-            fullpath = os.path.join(setup.state['qa_path'],filename)
+            qafile_info = setup.plots['qafile_info']
+            qafile_info['figure_size'] = setup.plots['portrait_size']
+            qafile_info['filename_root'] = \
+            outputfile_rootname+'_findlines'
             
         else:
 
-            fullpath = None
+            qafile_info = None
 
         # Find the lines
     
-        lineinfo = wavecal.find_lines_1dxd(
+        result = core.find_lines_1dxd(
             spectra,
-            wavecalinfo['orders'],
-            lineinfo,
-            flatinfo['slitw_pix'],
-            qa_figuresize=setup.plots['portrait_size'],
-            qa_fontsize=setup.plots['font_size'],
-            qa_fullpath=fullpath,
-            verbose=qa['verbose'])
+            wavecal_info['orders'],
+            line_info,
+            flat_info['slitw_pix'],
+            qafile_info=qafile_info,
+            verbose=parms['verbose']
+        )
+
+        line_info = result[0]
         
         #
         # Let's do the actual calibration
@@ -439,7 +527,7 @@ def make_wavecal(
 
         # Get set up for either 1d of 1dxd
 
-        if wavecalinfo['wcaltype'] == '1d':
+        if wavecal_info['wcaltype'] == '1d':
 
             figure_size = setup.plots['landscape_size']
             xdinfo = None
@@ -447,36 +535,51 @@ def make_wavecal(
         else:
 
             figure_size = setup.plots['portrait_size']
-            xdinfo = {'homeorder': wavecalinfo['homeorder'],
-                      'orderdeg': wavecalinfo['ordrdeg']}
-
+            xdinfo = {
+                'homeorder': wavecal_info['homeorder'],
+                'orderdeg': wavecal_info['ordrdeg']
+            }
         
-        if qa['write'] is True:
+        # Get QA set up
 
-            filename = extract.load['wavecal']['output_filename'] + \
-                '_residuals'+setup.state['qa_extension']
-            fullpath = os.path.join(setup.state['qa_path'],filename)
-            
+        if parms['qa_show'] is True:
+
+            qashow_info = setup.plots['qashow_info']
+            qashow_info['plot_number'] = setup.plots['wavecal_residuals']
+            qashow_info['figure_size'] = figure_size
+            qashow_info['block'] = parms['qa_showblock']
+            qashow_info['scale'] = parms['qa_showscale']
+
         else:
-            
-            fullpath = None
+
+            qashow_info = None
+
+        if parms['qa_write'] is True:
+
+            qafile_info = setup.plots['qafile_info']
+            qafile_info['figure_size'] = figure_size
+            qafile_info['filename_root'] = \
+                outputfile_rootname+'_residuals'
+    
+        else:
+
+            qafile_info = None
 
         # Find the solution
 
-        solution = wavecal.wavecal_solution_1d(
-            wavecalinfo['orders'],
-            lineinfo,
-            wavecalinfo['dispdeg'],
+        solution = core.wavecal_solution_1d(
+            wavecal_info['orders'],
+            line_info,
+            wavecal_info['dispdeg'],
             xd_info=xdinfo,
-            verbose=qa['verbose'],
-            qa_plotnumber=setup.plots['wavecal_residuals'],
-            qa_figuresize=figure_size,
-            qa_fontsize=setup.plots['font_size'],
-            qa_show=qa['show'],
-            qa_showblock=qa['showblock'],
-            qa_fullpath=fullpath)
+            verbose=parms['verbose'],
+            qafile_info=qafile_info,
+            qashow_info=qashow_info
+        )
 
         stored_solution_offset = 0.0
+        outputs['make_wavecal_qafile_residuals_fullpath'] = \
+            solution['qafile_residuals_fullpath']
 
     else:
 
@@ -486,26 +589,32 @@ def make_wavecal(
         
         logging.info(' Using stored wavelength solution.')
 
-        solution = {'coeffs': wavecalinfo['coeffs'],
-                    'covar': wavecalinfo['covar'],
-                    'rms': wavecalinfo['rms'],
-                    'nlines': wavecalinfo['nlines'],
-                    'ngood': wavecalinfo['ngood'],
-                    'nbad': wavecalinfo['nbad']}
+        solution = {
+            'coeffs': wavecal_info['coeffs'],
+            'covar': wavecal_info['covar'],
+            'rms': wavecal_info['rms'],
+            'nlines': wavecal_info['nlines'],
+            'ngood': wavecal_info['ngood'],
+            'nbad': wavecal_info['nbad'],
+            'qafile_residuals_fullpath':None,
+        }
 
-        stored_solution_offset = -offset
-            
+        stored_solution_offset = -offset.item()
+
+        outputs['make_wavecal_qafile_residuals_fullpath'] = None
+          
     #
     # Creating rectification indices
     #
 
     indices = []
-    for i in range(flatinfo['norders']):
-        idxs = wavecal.make_interp_indices_1d(
-            flatinfo['edgecoeffs'][i, :, :],
-            flatinfo['xranges'][i, :],
-            flatinfo['slith_arc'],
-            array_output=True)
+    for i in range(flat_info['norders']):
+        idxs = core.make_interp_indices_1d(
+            flat_info['edgecoeffs'][i, :, :],
+            flat_info['xranges'][i, :],
+            flat_info['slith_arc'],
+            array_output=True
+        )
               
         indices.append(idxs)
         
@@ -515,23 +624,28 @@ def make_wavecal(
 
     logging.info(' Writing wavecal to disk.')
 
-    if wavecalinfo['wcaltype'] == '1d':
+    if wavecal_info['wcaltype'] == '1d':
 
         xdinfo = None
 
     else:
 
-        xdinfo = {'orderdeg': wavecalinfo['ordrdeg'],
-                  'homeorder': wavecalinfo['homeorder']}
+        xdinfo = {
+            'orderdeg': wavecal_info['ordrdeg'],
+            'homeorder': wavecal_info['homeorder']
+        }
 
-    oname = os.path.join(setup.state['cal_path'], output_filename + '.fits')
-        
-    wavecal.write_wavecal1d_fits(
-        flatinfo['ordermask'],                         
-        flatinfo['xranges'],
+    oname = os.path.join(
+        setup.state['cal_path'], outputfile_rootname + '.fits')
+
+    outputs["make_wavecal_fitsfile_wavecal_fullpath"] = oname
+
+    write.write_wavecal1d_fits(
+        flat_info['ordermask'],                         
+        flat_info['xranges'],
         solution['coeffs'],
         solution['covar'],
-        wavecalinfo['dispdeg'],
+        wavecal_info['dispdeg'],
         solution['rms'] * 1e4,
         solution['nlines'],
         solution['ngood'],
@@ -540,47 +654,46 @@ def make_wavecal(
         stored_solution_offset,
         spatcal,
         indices,
-        flatinfo['rotation'],
-        flat_file,
+        flat_info['rotation'],
+        flat_filename,
         skys_filenames,
         oname,
         setup.state['version'],
         xdinfo=xdinfo,
-        stored_solution=use_stored_solution)
+        stored_solution=use_stored_solution
+    )
 
-    logging.info(' Wavecal file ' + output_filename + \
-                 '.fits written to disk.\n')
+    message = ' Wavecal file '+outputfile_rootname+'.fits written to disk.\n'
+    logging.info(message)
+
+    return outputs
 
 
 def _make_wavecal_image(
-    arc_files:str | list,
-    sky_files:str | list | None,
-    linearity_correction:bool,
+    arcfiles_fullpath:list,
+    skyfiles_fullpath:list | None,
+    correct_nonlinearity:bool,
     detector_info:dict | None,
-    flat_file:str,
-    verbose:bool,
-    qa_plotnumber:int,
-    qa_figuresize:tuple,
-    qa_fontsize:int,
-    qa_show:bool,
-    qa_showscale:bool,
-    qa_showblock:bool,
-    qa_write:bool):
-    
+    flat_info:dict,
+    wavecal_info:dict,
+    saturation_fraction:float,
+    ignore_saturation_error:bool,
+    qafile_info:dict=None,
+    qashow_info:dict=None):
+
+
     """
     Creates an "arc" image using arc and sky images for wavelength calibration.
 
     Parameters
     ----------
-    arc_files : str or list
-        If type is str, then the fullpath to an arc file.
-        If type is list, then an (nfiles,) list of fullpaths to arc files.
+    arcfiles_fullpath : list
+        A list of str giving the fullpaths to the arc files.
 
-    sky_files : str or list
-        If type is str, then the fullpath to a sky file.
-        If type is list, then an (nfiles,) list of fullpaths to sky files.
-       
-    linearity_correction : {True, False}
+    skyfiles_fullpath : list, None
+        A list of str giving the fullpaths to the sky files.
+
+    correct_nonlinearity : {True, False}
         Set to True to correct for non-linearity.
         Set to False to not correct for non-linearity.
 
@@ -588,116 +701,74 @@ def _make_wavecal_image(
         A dictionary with any information that needs to be passed to the
         instrument-specific readfits program.  
 
-    flat_file : str
-        A string to a pySpextool flat file.
-    
-    qa_plotnumber : int
-        The plot number for the QA plot.
-    
-    qa_figuresize : tuple
-        A (2,) array giving the figure size.
+    flat_info : dict
+        A dictionary returned by read.read_flat_fits.
 
-    qa_fontsize : int
-        The font size.
+    wavecal_info : dict
+        A dictionary returned by read.read_wavecal_file.
 
-    verbose : {None, True, False}
-        Set to True to report updates to the command line.
-        Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
-    qa_show : {None, True, False}
-        Set to True to show a QA plot on the screen.
-        Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
+    saturation_fraction : float
+        The fraction of pixels within an order required in order to 
+        raise an error.  
 
-    qa_write : {None, True, False}
-        Set to True to write a QA plot to disk
-        Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
-    
-    qa_showblock : {None, True, False}
-        Set to True to block the screen QA plot.
-        Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
+    ignore_saturation_error : bool
+        Set to True to test for saturation.
+        Set to False to ignore test of saturation.
 
-    qa_showscale : float or int, default=None
-        The scale factor by which to increase or decrease the default size of
-        the plot window which is (9,6).  This does affect plots written to disk.
-        Set to None to default to setup.state['qa_scale'].
+    qafile_info : dict
+
+    qashow_info : dict
 
     Returns
     -------
-    ndarray
-
-        An (nrows, ncols) array suitable for use in wavelength calibration.
-        If `sky_files` is not None, then 
 
     """
 
     #
-    # Check parameters and keywords
+    # Check parameters
     #
+    # fmt: off
 
-    check_parameter('_make_wavecal_image', 'arc_files', 
-                    arc_files, ['str', 'list'])
+    check_parameter('_make_wavecal_image', 'arcfiles_fullpath', 
+                    arcfiles_fullpath, 'list')
 
-    check_parameter('_make_wavecal_image', 'sky_files', 
-                    sky_files, ['str', 'list', 'NoneType'])
+    check_parameter('_make_wavecal_image', 'skyfiles_fullpath', 
+                    skyfiles_fullpath, ['list', 'NoneType'])
 
-    check_parameter('_make_wavecal_image', 'linearity_correction',
-                    linearity_correction, 'bool')
+    check_parameter('_make_wavecal_image', 'correct_nonlinearity',
+                    correct_nonlinearity, 'bool')
 
     check_parameter('_make_wavecal_image', 'detector_info', 
                     detector_info, ['dict', 'NoneType'])
 
-    check_parameter('_make_wavecal_image', 'flat_file', 
-                    flat_file, 'str')
+    check_parameter('_make_wavecal_image', 'flat_info', 
+                    flat_info, 'dict')
 
-    check_parameter('_make_wavecal_image', 'qa_plotnumber', 
-                    qa_plotnumber, 'int')
+    check_parameter('_make_wavecal_image', 'wavecal_info', 
+                    wavecal_info, 'dict')
 
-    check_parameter('_make_wavecal_image', 'qa_figuresize', 
-                    qa_figuresize, 'tuple')
+    check_parameter('_make_wavecal_image', 'saturation_fraction', 
+                    saturation_fraction, 'float')
 
-    check_parameter('_make_wavecal_image', 'qa_fontsize', 
-                    qa_fontsize, 'int')
+    check_parameter('_make_wavecal_image', 'ignore_saturation_error', 
+                    ignore_saturation_error, 'bool')
 
-    check_parameter('_make_wavecal_image', 'verbose', 
-                    verbose, ['NoneType','bool'])
+    check_parameter('_make_wavecal_image', 'qafile_info', 
+                    qafile_info, ['dict','NoneType'])
 
-    check_parameter('_make_wavecal_image', 'qa_show', 
-                    qa_show, ['NoneType','bool'])
+    check_parameter('_make_wavecal_image', 'qashow_info', 
+                    qashow_info, ['dict','NoneType'])
 
-    check_parameter('_make_wavecal_image', 'qa_showscale', 
-                    qa_showscale, ['NoneType','float','int'])
-    
-    check_parameter('_make_wavecal_image', 'qa_showblock', 
-                    qa_showblock, ['NoneType','bool'])
-        
-    check_parameter('_make_wavecal_image', 'qa_write', 
-                    qa_write, ['NoneType','bool'])
+    # fmt: on
 
-    check_qakeywords(verbose=verbose)
-    
     #
     # Load the instrument module for the read_fits program
     #
 
-    module = 'pyspextool.instruments.' + setup.state['instrument'] + \
-             '.' + setup.state['instrument']
-
-    instr = importlib.import_module(module)
-
-    #
-    # Read the flat and wavecal files
-    #
-
-    flatinfo = read_flat_fits(flat_file)
-
-    wavecalfile = os.path.join(setup.state['instrument_path'],
-                               flatinfo['mode'] + '_wavecalinfo.fits')
-
-    wavecalinfo = wavecal.read_wavecal_file(wavecalfile)
+    instr = importlib.import_module(
+        'pyspextool.instruments.' + \
+        setup.state['instrument'] + \
+        '.' + setup.state['instrument'])
 
     #
     # Deal with the arc images first
@@ -708,12 +779,12 @@ def _make_wavecal_image(
     logging.info(' Creating the arc image.')    
 
     result = instr.read_fits(
-        arc_files,
+        arcfiles_fullpath,
         setup.state['linearity_info'],
         pair_subtract=False,
         keywords=setup.state['extract_keywords'],
-        rotate=flatinfo['rotation'],
-        linearity_correction=linearity_correction,
+        rotate=flat_info['rotation'],
+        linearity_correction=correct_nonlinearity,
         extra=detector_info,
         verbose=False)
     
@@ -730,17 +801,17 @@ def _make_wavecal_image(
 
         logging.info(' Scaling the arc images.')
 
-        simgs, svars, scales = scale_data_stack(imgs, None)
+        simgs, svars, scales = math.scale_data_stack(imgs, None)
 
         # Now median the scaled images
         
         logging.info(' Medianing the scaled arc images.')
 
-        arc, munc = median_data_stack(simgs)
+        arc, munc = math.median_data_stack(simgs)
 
         # Combine the masks
         
-        arc_mask = combine_flag_stack(masks, nbits=1)
+        arc_mask = math.combine_flag_stack(masks, nbits=1)
 
     else:
         
@@ -751,7 +822,7 @@ def _make_wavecal_image(
     # Now deal with the potential sky frames
     #
     
-    if len(wavecalinfo['skyorders']) !=0:
+    if len(wavecal_info['skyorders']) !=0:
 
         logging.info(' Creating the sky image.')
         dosky = True
@@ -759,12 +830,12 @@ def _make_wavecal_image(
         # Load the image(s)
 
         result = instr.read_fits(
-            sky_files,
+            skyfiles_fullpath,
             setup.state['linearity_info'],
             pair_subtract=False,
             keywords=setup.state['extract_keywords'],
-            rotate=flatinfo['rotation'],
-            verbose=verbose)
+            rotate=flat_info['rotation'],
+            verbose=False)
 
         imgs = result[0]
         masks = result[3]
@@ -775,17 +846,17 @@ def _make_wavecal_image(
             
             logging.info(' Scaling the sky images.')
             
-            simgs, svars, scales = scale_data_stack(imgs, None)
+            simgs, svars, scales = math.scale_data_stack(imgs, None)
             
             # Now median the scaled images
             
             logging.info(' Medianing the scaled sky images.')
             
-            sky, munc = median_data_stack(simgs)
+            sky, munc = math.median_data_stack(simgs)
  
             # Combine the masks
             
-            sky_mask = combine_flag_stack(masks, nbits=1)
+            sky_mask = math.combine_flag_stack(masks, nbits=1)
             
         else:
             
@@ -794,15 +865,16 @@ def _make_wavecal_image(
             
         # Mix the orders
 
-        result = wavecal.mix_orders(
+        result = core.mix_orders(
             arc,
             arc_mask,
             sky,
             sky_mask,
-            flatinfo['ordermask'],
-            flatinfo['orders'],
-            wavecalinfo['arcorders'],
-            wavecalinfo['skyorders'])
+            flat_info['ordermask'],
+            flat_info['orders'],
+            wavecal_info['arcorders'],
+            wavecal_info['skyorders']
+        )
         
         wavecal_image = result[0]
         wavecal_mask = result[1]
@@ -813,6 +885,58 @@ def _make_wavecal_image(
         wavecal_image = arc
         wavecal_mask = arc_mask
 
+    outputs = {
+        "image":wavecal_image,
+        "mask":wavecal_mask,
+        "qafile_wavecalimage_fullpath":None,
+        "qafile_skyimage_fullpath":None,
+        }
+        
+
+    #
+    # Check for saturation of lines
+    #
+
+    fractions = []
+    for i in range(flat_info['norders']):
+
+        zorder = np.where(flat_info['ordermask'] == flat_info['orders'][i])[0]
+        zsat   = np.where((wavecal_mask == 1) & 
+                          (flat_info['ordermask'] == flat_info['orders'][i]))[0]
+       
+        if len(zsat)/len(zorder) > saturation_fraction:
+
+            fractions.append(True)
+
+        else:
+
+            fractions.append(False)
+
+    saturated_orders = flat_info['orders'][fractions]
+
+    if len(saturated_orders) > 0:
+
+        filename1 = extract.load['wavecal']['output_filename_root'] + \
+            '_image'+setup.state['qa_extension']
+
+        filename2 = extract.load['wavecal']['output_filename_root'] + \
+            '_findlines.pdf'
+
+
+        message = '>'+str(saturation_fraction*100)+'% of pixels in Order(s) '+\
+            ", ".join([str(x) for x in saturated_orders])+' are saturated.  '+\
+            'The wavelength calibration will most likely be useless so '+\
+            'please check the QA plot '+filename1+'.  Also '+\
+            "consider setting `qa_write_findlines` to True and inspecting "+\
+            'the QA plot '+filename2+' to ensure all lines are identified '+\
+            'properly.  Please choose unsaturated files for the wavelength '+\
+            'calibration To proceed without doing so, '+\
+            "set the `ignore_saturation_error` keyword to True."
+
+        if parms['ignore_saturation_error'] is False:
+            
+            raise pySpextoolError(message)
+
     #
     # Do the QA plot
     #
@@ -820,98 +944,85 @@ def _make_wavecal_image(
     # Get the order information dictionary ready
 
     orders_plotinfo = {
-        'edgecoeffs': flatinfo['edgecoeffs'],
-        'xranges': flatinfo['xranges'],
-        'orders': flatinfo['orders'],
+        'edgecoeffs': flat_info['edgecoeffs'],
+        'xranges': flat_info['xranges'],
+        'orders': flat_info['orders'],
         'idl_unrotate':0}
 
-    # Did we use a sky frame?  THe show both arc and sky.
+    if qafile_info is not None:
+
+        fullpath = os.path.join(
+            qafile_info['path'],
+            qafile_info['filename_root']+\
+            '_wavecalimage'+\
+            qafile_info['extension']
+        )
+        
+        outputs["qafile_wavecalimage_fullpath"] = fullpath
+
+        plot_image(
+            wavecal_image,
+            mask=wavecal_mask,
+            orders_plotinfo=orders_plotinfo,
+            figure_size=qafile_info['figure_size'],
+            font_size=qafile_info['font_size'],
+            output_fullpath=fullpath
+        )
+        
+    if qashow_info is not None:
+            
+        plot_image(
+            wavecal_image,
+            mask=wavecal_mask,
+            plot_number=qashow_info['plot_number'],
+            orders_plotinfo=orders_plotinfo,
+            figure_size=qashow_info['figure_size'],
+            font_size=qashow_info['font_size'],
+            showscale=qashow_info['scale'],
+            showblock=qashow_info['block']
+        )
 
     if dosky is True:
-
-        if qa_write is True:
         
-            filename = extract.load['wavecal']['output_filename'] + \
-                '_arc'+setup.state['qa_extension']
-            fullpath = os.path.join(setup.state['qa_path'],filename)
-            
-            plot_image(
-                arc,
-                mask=arc_mask,
-                orders_plotinfo=orders_plotinfo,
-                figure_size=qa_figuresize,
-                font_size=qa_fontsize,
-            output_fullpath=fullpath)
-            
-        if qa_show is True:
-                
-            plot_image(
-                arc,
-                mask=arc_mask,
-                plot_number=qa_plotnumber,
-                orders_plotinfo=orders_plotinfo,
-                figure_size=qa_figuresize,
-                font_size=qa_fontsize,
-                showscale=qa_showscale,
-                showblock=qa_showblock)
+        if qafile_info is not None:
 
-        if qa_write is True:
-        
-            filename = extract.load['wavecal']['output_filename'] + \
-                '_sky'+setup.state['qa_extension']
-            fullpath = os.path.join(setup.state['qa_path'],filename)
+            fullpath = os.path.join(
+                qafile_info['path'],
+                qafile_info['filename_root']+\
+                '_skyimage'+\
+                qafile_info['extension']
+            )
             
+            outputs["qafile_skyimage_fullpath"] = fullpath
+
             plot_image(
                 sky,
                 mask=sky_mask,
                 orders_plotinfo=orders_plotinfo,
-                figure_size=qa_figuresize,
-                font_size=qa_fontsize,
-            output_fullpath=fullpath)
+                figure_size=qafile_info['figure_size'],
+                font_size=qafile_info['font_size'],
+                output_fullpath=fullpath
+            )
+        
+        if qashow_info is not None:
             
-        if qa_show is True:
-                
             plot_image(
                 sky,
                 mask=sky_mask,
-                plot_number=qa_plotnumber,
+                plot_number=qashow_info['plot_number'],
                 orders_plotinfo=orders_plotinfo,
-                figure_size=qa_figuresize,
-                font_size=qa_fontsize,
-                showscale=qa_showscale,
-                showblock=qa_showblock)
-
-    # No matter what, show the wavecal image
-
-    if qa_write is True:
-        
-        filename = extract.load['wavecal']['output_filename'] + \
-            '_image'+setup.state['qa_extension']
-        fullpath = os.path.join(setup.state['qa_path'],filename)
-        
-        plot_image(
-            wavecal_image,
-            mask=wavecal_mask,
-            orders_plotinfo=orders_plotinfo,
-            figure_size=qa_figuresize,
-            font_size=qa_fontsize,
-            output_fullpath=fullpath)
-        
-    if qa_show is True:
-            
-        plot_image(
-            wavecal_image,
-            mask=wavecal_mask,
-            plot_number=qa_plotnumber,
-            orders_plotinfo=orders_plotinfo,
-            figure_size=qa_figuresize,
-            font_size=qa_fontsize,
-            showscale=qa_showscale,
-            showblock=qa_showblock)
+                figure_size=qashow_info['figure_size'],
+                font_size=qashow_info['font_size'],
+                showscale=qashow_info['scale'],
+                showblock=qashow_info['block']
+            )
                 
     #
     # Return the arrays
     #
         
-    return flatinfo, wavecalinfo, wavecal_image, wavecal_mask
+    return outputs
+
+
+
 

@@ -1,53 +1,83 @@
 import numpy as np
 import logging
-from os.path import join
+import os
 
 from pyspextool import config as setup
 from pyspextool.extract import config as extract
-from pyspextool.extract.trace import trace_spectrum_1dxd, trace_to_xy
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.extract.core import trace_spectrum_1dxd, trace_to_xy
+from pyspextool.io.check import check_parameter
+from pyspextool.io import toml
 from pyspextool.plot.plot_image import plot_image
 from pyspextool.pyspextoolerror import pySpextoolError
 
-def trace_apertures(fit_degree:int=2,
-                    step_size:int=5,
-                    summation_width:int=5,
-                    centroid_threshold:int=2,
-                    seeing_fwhm:int | float=0.8,
-                    verbose:bool=None,
-                    qa_show:bool=None,
-                    qa_showscale:float | int=None,
-                    qa_showblock:bool=None,
-                    qa_write:bool=None):
+logger = logging.getLogger("pyspextool")
 
+
+def trace_apertures(
+    fit_degree: int = None,
+    step_size: int = None,
+    summation_width: int = None,
+    centroid_threshold: int = None,
+    seeing_fwhm: int | float = None,
+    verbose: bool = None,
+    qa_show: bool = None,
+    qa_showscale: float | int = None,
+    qa_showblock: bool = None,
+    qa_write: bool = None,
+):
     """
     Command line call for tracing apertures.
 
     Parameters
     ----------
 
-    fit_degree : int, optional, default 2
-        The polynomial degree for the fit.
+    fit_degree : int, None
+        The polynomial degree for the fit.  Setting to None will
+        default the value to the user or package .toml file value.
 
-    step_size : int, optional, default 5
+    step_size : int, None
         The step size as the function moves across the array identifying
-        the peaks in the spatial dimension.
+        the peaks in the spatial dimension.  Setting to None will
+        default the value to the user or package .toml file value.
 
-    summation_width : int, optional, default 5
+    summation_width : int, None
         The number of columns to combine in order to increase the S/N
         of the data fit to identify the peaks in the spatial dimension.
+        Setting to None will default the value to the user or package
+        .toml file value.
 
-    centroid_threshold : int, optional, default 2
+    centroid_threshold : int, None
         If (fit-guess) > centroid_threshold to peak identification is found
-        to fail.
+        to fail.  Setting to None will default the value to the user or
+        package .toml file value.
 
-    seeing_fwhm : float, optional, default 0.8
-        The approximate FWHM of the peaks in arcseconds.
+    seeing_fwhm : float, int, None
+        The approximate FWHM of the peaks in arcseconds.  Setting to None will
+        default the value to the user or package .toml file value.
+
+    qa_show : {None, True, False}
+        Set to True/False to override config.state['qa_show'] in the
+        pyspextool config file.  If set to True, quality assurance
+        plots will be interactively generated.
+
+    qa_showsize : tuple, default None
+        A (2,) tuple giving the plot size that is passed to matplotlib as,
+        pl.figure(figsize=(qa_showsize)) for the interactive plot.
+
+    qa_write : {None, True, False}
+        Set to True/False to override config.state['qa_write'] in the
+        pyspextool config file.  If set to True, quality assurance
+        plots will be written to disk.
+
+    verbose : {None, True, False}
+        Set to True/False to override config.state['verbose'] in the
+        pyspextool config file.
 
     Returns
     -------
-    None
-        Updates config.state['tracecoeffs'], extract.state['trace_done'].
+    dict
+        `"trace_apertures_qafile_trace_fullpath` : str, default None
+            The full path to the QA plot for the tracing.
 
     """
 
@@ -55,146 +85,184 @@ def trace_apertures(fit_degree:int=2,
     # Check if we can proceed
     #
 
-    if extract.state['select_done'] is False:
-
-        message = "Previous steps not complete.  Please run locate_apertures.py"
+    if extract.state["select_done"] is False:
+        message = "Previous steps not complete.  Please run identify_apertures.py"
         raise pySpextoolError(message)
 
-    #
-    # Check parameters and QA parameters
-    #
+    if extract.state["do_all_steps"] is False:
+        #
+        # Check parameters
+        #
 
-    check_parameter('trace_apertures', 'fit_degree', fit_degree, 'int')
+        # fmt: off
 
-    check_parameter('trace_apertures', 'step_size', step_size, 'int')
+        check_parameter("trace_apertures", "fit_degree", 
+                        fit_degree, ["NoneType", "int"])
 
-    check_parameter('trace_apertures', 'summation_width', summation_width,
-                    'int')
+        check_parameter("trace_apertures", "step_size", 
+                        step_size, ["NoneType", "int"])
 
-    check_parameter('trace_apertures', 'centroid_threshold',
-                    centroid_threshold, 'int')
+        check_parameter("trace_apertures", "summation_width", 
+                        summation_width, ["NoneType", "int"])
 
-    check_parameter('trace_apertures', 'seeing_fwhm', seeing_fwhm,
-                    ['int','float'])
+        check_parameter("trace_apertures", "centroid_threshold",
+                        centroid_threshold, ["NoneType", "int"])
 
-    check_parameter('trace_apertures', 'verbose', verbose,
-                    ['NoneType', 'bool'])
+        check_parameter("trace_apertures", "seeing_fwhm", 
+                        seeing_fwhm, ["NoneType", "int", "float"])
 
-    check_parameter('trace_apertures', 'qa_write', qa_write,
-                    ['NoneType', 'bool'])
+        check_parameter("trace_apertures", "verbose", 
+                        verbose, ["NoneType", "bool"])
 
-    check_parameter('trace_apertures', 'qa_show', qa_show,
-                    ['NoneType', 'bool'])
+        check_parameter("trace_apertures", "qa_write", 
+                        qa_write, ["NoneType", "bool"])
 
-    check_parameter('trace_apertures', 'qa_showscale', qa_showscale,
-                    ['int', 'float', 'NoneType'])
+        check_parameter("trace_apertures", "qa_show", 
+                        qa_show, ["NoneType", "bool"])
 
-    check_parameter('trace_apertures', 'qa_showblock', qa_showblock,
-                    ['NoneType', 'bool'])
-    
-    qa = check_qakeywords(verbose=verbose,
-                          show=qa_show,
-                          showscale=qa_showscale,
-                          showblock=qa_showblock,
-                          write=qa_write)    
+        check_parameter("trace_apertures", "qa_showscale",
+                        qa_showscale, ["int", "float", "NoneType"])
+
+        check_parameter("trace_apertures", "qa_showblock", 
+                        qa_showblock, ["NoneType", "bool"])
+
+        # fmt: on
+
+        #
+        # Check user parameters against defaults
+        #
+
+        parms = toml.compare_user2toml(
+            setup.state["toml_parameters"],
+            {"extract.trace_apertures.fit_degree": fit_degree},
+            {"extract.trace_apertures.step_size": step_size},
+            {"extract.trace_apertures.summation_width": summation_width},
+            {"extract.trace_apertures.centroid_threshold": centroid_threshold},
+            {"setup.typical_seeing": seeing_fwhm},
+            {"setup.verbose": verbose},
+            {"setup.qa_write": qa_write},
+            {"setup.qa_show": qa_show},
+            {"setup.qa_showscale": qa_showscale},
+            {"setup.qa_showblock": qa_showblock},
+        )
+
+        extract.state["trace_apertures_parameters"] = parms
+
+    else:
+        parms = extract.state["trace_apertures_parameters"]
+
     #
     # Run the trace
     #
 
-    if extract.state['aperture_type'] == 'fixed':
-
+    if extract.state["aperture_type"] == "fixed":
         # Build the trace coefficients from the aperture positions
 
-        norders, naps = np.shape(extract.state['aperture_positions'])
+        norders, naps = np.shape(extract.state["aperture_positions"])
 
-        doorders = extract.state['doorders']
+        doorders = extract.state["doorders"]
         z = doorders == 1
         ndoorders = np.sum(doorders)
 
         tracecoeffs = np.full((ndoorders * naps, 2), 0)
-        tracecoeffs[:, 0] = np.ravel(extract.state['aperture_positions'][z, :])
+        tracecoeffs[:, 0] = np.ravel(extract.state["aperture_positions"][z, :])
 
     else:
-        
         # Must actually trace the apertures
 
-        z = extract.state['doorders'] == 1
+        z = extract.state["doorders"] == 1
 
-        logging.info(' Tracing apertures.')
-        trace = trace_spectrum_1dxd(extract.state['workimage'],
-                                    extract.state['ordermask'],
-                                    extract.state['orders'][z],
-                                    extract.state['wavecal'],
-                                    extract.state['spatcal'],
-                                    extract.state['xranges'][z, :],
-                                    extract.state['aperture_positions'][z, :],
-                                    fit_degree=fit_degree,
-                                    step_size=step_size,
-                                    centroid_threshold=centroid_threshold,
-                                    fwhm=seeing_fwhm,
-                                    verbose=qa['verbose'])
-        
-        tracecoeffs = trace['coeffs']
+        logging.info(" Tracing apertures.")
+        trace = trace_spectrum_1dxd(
+            extract.state["workimage"],
+            extract.state["ordermask"],
+            extract.state["orders"][z],
+            extract.state["wavecal"],
+            extract.state["spatcal"],
+            extract.state["xranges"][z, :],
+            extract.state["aperture_positions"][z, :],
+            fit_degree=parms["fit_degree"],
+            step_size=parms["step_size"],
+            centroid_threshold=parms["centroid_threshold"],
+            fwhm=parms["typical_seeing"],
+            verbose=parms["verbose"],
+        )
+
+        tracecoeffs = trace["coeffs"]
 
     #
     # Store the results
     #
 
-    extract.state['tracecoeffs'] = tracecoeffs
+    extract.state["tracecoeffs"] = tracecoeffs
 
     #
     # Do the QA plots
     #
 
-    if qa['show'] is True or qa['write'] is True:
+    if parms["qa_show"] is True or parms["qa_write"] is True:
+        norders, naps = np.shape(extract.state["aperture_positions"])
 
-            norders, naps = np.shape(extract.state['aperture_positions'])
+        info = trace_to_xy(
+            extract.state["ordermask"],
+            extract.state["wavecal"],
+            extract.state["spatcal"],
+            extract.state["xranges"],
+            extract.state["doorders"],
+            naps,
+            tracecoeffs,
+            verbose=parms["verbose"],
+        )
 
-            info = trace_to_xy(extract.state['ordermask'],
-                               extract.state['wavecal'],
-                               extract.state['spatcal'],
-                               extract.state['xranges'],
-                               extract.state['doorders'],
-                               naps,
-                               tracecoeffs,
-                               verbose=verbose)
+        if extract.state["aperture_type"] != "fixed":
+            trace_info = {
+                "x": trace["x"],
+                "y": trace["y"],
+                "goodbad": trace["goodbad"],
+                "fits": info,
+            }
 
-            if extract.state['aperture_type'] != 'fixed':
+        else:
+            trace_info = {"fits": info}
 
-                trace_info = {'x': trace['x'], 'y': trace['y'],
-                              'goodbad': trace['goodbad'], 'fits': info}
-                
-            else:
+    #
+    # Do the QA plotting
+    #
 
-                trace_info = {'fits': info}                
-                  
-    if qa['show'] is True:
-        
-        plot_image(extract.state['workimage'],
-                   mask=extract.state['maskimage'],
-                   figure_size=(setup.plots['square_size'][0]*qa['showscale'],
-                                setup.plots['square_size'][1]*qa['showscale']),
-                   font_size=setup.plots['font_size']*qa['showscale'],
-                   showblock=qa['showblock'],
-                   plot_number=setup.plots['combine_image'],
-                   trace_plotinfo=trace_info)
-            
-    if qa['write'] is True:
+    outputs = {
+        "trace_apertures_qafile_trace_fullpath": None,
+    }
 
-        filename = extract.state['qafilename'] + '_trace' + \
-            setup.state['qa_extension']
-        fullpath = join(setup.state['qa_path'],filename)
+    if parms["qa_show"] is True:
+        plot_image(
+            extract.state["workimage"],
+            mask=extract.state["maskimage"],
+            figure_size=setup.plots["square_size"] * parms["qa_showscale"],
+            font_size=setup.plots["font_size"] * parms["qa_showscale"],
+            showblock=parms["qa_showblock"],
+            plot_number=setup.plots["combine_image"],
+            trace_plotinfo=trace_info,
+        )
 
-        plot_image(extract.state['workimage'],
-                   mask=extract.state['maskimage'],
-                   output_fullpath=fullpath,
-                   figure_size=setup.plots['square_size'],
-                   font_size=setup.plots['font_size'],
-                   trace_plotinfo=trace_info)
+    if parms["qa_write"] is True:
+        filename = extract.state["qa_filename"] + "_trace" + setup.plots["qa_extension"]
+        fullpath = os.path.join(setup.state["qa_path"], filename)
+
+        outputs["trace_apertures_qafile_trace_fullpath"] = fullpath
+
+        plot_image(
+            extract.state["workimage"],
+            mask=extract.state["maskimage"],
+            output_fullpath=fullpath,
+            figure_size=setup.plots["square_size"],
+            font_size=setup.plots["font_size"],
+            trace_plotinfo=trace_info,
+        )
 
     #
     # Set the done variable
     #
 
-    extract.state['trace_done'] = True
+    extract.state["trace_done"] = True
 
+    return outputs

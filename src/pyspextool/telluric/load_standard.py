@@ -1,38 +1,38 @@
-import os
-import numpy as np
+from pyspextool import config as setup
+from pyspextool.telluric import config 
 import logging
+import numpy as np
+import numpy.typing as npt
+import os
 from astropy.io import fits
 
-from pyspextool import config as setup
-from pyspextool.telluric import config
-
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.io.check import check_parameter
 from pyspextool.io.files import make_full_path
-from pyspextool.io.load_atmosphere import load_atmosphere
-from pyspextool.io.query_simbad import query_simbad
-from pyspextool.io.read_spectra_fits import read_spectra_fits
+from pyspextool.io import toml
 from pyspextool.io import read
+from pyspextool.io.query_simbad import query_simbad
+from pyspextool.io.read import read_spectra_fits
 from pyspextool.io.sptype2teff import sptype2teff
+from pyspextool.io.load_atmosphere import load_atmosphere
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.utils.interpolate import linear_interp1d
 from pyspextool.setup_utils import mishu # pooch class for caching files
 
 
-logger = logging.getLogger(__name__)
-
 def load_standard(
-    standard_fullfilename: str,
+    standardfile_fullname: str,
     standard_info: list | str | dict,
-    output_filename: str,
-    correction_type: list = "A0 V",
-    verbose: bool = None):
+    outputfile_rootname: str,
+    correction_type: str = None,
+    verbose: bool = None,
+)->None:
 
     """
     Loads standard spectra and ancillary things.
 
     Parameters
     ----------
-    standard_fullfilename : str
+    standardfile_fullname : str
         The full file name (including the suffix '.fits') of the pySpextool 
         FITS file containing the standard spectra.
 
@@ -62,7 +62,7 @@ def load_standard(
         `"vmag"` : int or float
             The standard star V-band magnitude.
 
-    output_filename : str
+    outputfile_rootname : str
         A string giving the root of the output file name, e.g. 'Wolf359'.
 
     correction_type : {'A0 V', 'reflectence', 'basic'}
@@ -73,71 +73,61 @@ def load_standard(
                Planck function of the appropriate temperature.
 
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
 
     Returns
     -------
-    None
-    Loads data into memory:
-
-        config.state['object_file']
-        config.state['standard_fullfilename']
-        config.state['standard_info']
-        config.state['output_filename']
-        config.state['reflectance']
-        config.state['ew_scale']
-        config.state['standard_rv']
-        config.state['standard_redshift']
-        config.state['1+z']
-        config.state['rms_deviation']
-        config.state['max_deviation']
-        config.state['load_done']
-        config.state['prepare_done']
-        config.state['rv_done']
-        config.state['kernel_done']
 
     """
 
     #
-    # Check the parameters and keywords
+    # Do standard checks
     #
 
-    check_parameter("load_standard", "standard_fullfilename", 
-                    standard_fullfilename, "str")
+    # Check the parameters
+
+    # fmt: off
+
+    check_parameter("load_standard", "standardfile_fullname", 
+                    standardfile_fullname, "str")
 
     check_parameter("load_standard", "standard_info", 
                     standard_info,  ["str", "list", "dict"])
 
-    check_parameter("load_standard", "output_filename", 
-                    output_filename, "str")
+    check_parameter("load_standard", "outputfile_rootnamn", 
+                    outputfile_rootname, "str")
 
     check_parameter("load_standard", "correction_type", 
-                    correction_type, "str",
-                    possible_values=setup.state["telluric_correctiontypes"])
+                    correction_type, ["str","NoneType"],
+                    possible_values=
+                    setup.state["telluric_correctiontypes"].append(None))
 
     check_parameter("load_standard", "verbose", 
                     verbose, ["NoneType", "bool"])
 
-    check_qakeywords(verbose=verbose)
+    # fmt: on
+
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'setup.verbose':verbose},
+        {'telluric.make_correction_spectra.correction_type':correction_type},
+    )
+
 
     #
-    # Log the process
-    #
-    
-    logging.info(" Telluric Correction\n--------------------------\n")
-
-    #
-    # Start the output dictionary
+    # Clear the config.state 
     #
 
-    output = {}
+    config.state.clear()
 
-    output["standard_fullfilename"] = standard_fullfilename
-    output["standard_info"] = standard_info
-    output["telluric_output_filename"] = output_filename
-    output["correction_type"] = correction_type.replace(" ", "")
+    config.state["standardfile_fullname"] = standardfile_fullname
+    config.state["standard_info"] = standard_info
+    config.state["telluric_outputfile_rootname"] = outputfile_rootname
+    config.state["correction_type"] = parms["correction_type"].replace(" ", "")
 
     #
     # Load and store the standard file.
@@ -147,7 +137,7 @@ def load_standard(
 
     fullpath = make_full_path(
         setup.state["proc_path"], 
-        output["standard_fullfilename"], 
+        config.state["standardfile_fullname"], 
         exist=True)
 
     spectra, dict = read_spectra_fits(fullpath)
@@ -161,15 +151,15 @@ def load_standard(
 
     # Store results and useful information
 
-    output['standard_spectra'] = spectra
-    output['standard_dictionary'] = dict
-    output['standard_astropyheader'] = dict['astropyheader']
-    output["slitw_pix"] = dict["slitw_pix"]
-    output["resolving_power"] = dict["resolving_power"]
-    output["standard_orders"] = dict["orders"]
-    output["latex_xlabel"] = dict["lxlabel"]
-    output["instrument_mode"] = dict["obsmode"]
-    output["standard_norders"] = dict["norders"]
+    config.state['standard_spectra'] = spectra
+    config.state['standard_dictionary'] = dict
+    config.state['standard_astropyheader'] = dict['astropyheader']
+    config.state["slitw_pix"] = dict["slitw_pix"]
+    config.state["resolving_power"] = dict["resolving_power"]
+    config.state["standard_orders"] = dict["orders"]
+    config.state["latex_xlabel"] = dict["lxlabel"]
+    config.state["instrument_mode"] = dict["obsmode"]
+    config.state["standard_norders"] = dict["norders"]
     
     # Compute the minimum and maximum wavelengths for each standard order 
     #(This may go away eventually once you implement mikeline_convolve).
@@ -187,7 +177,7 @@ def load_standard(
 
     # Store the results
 
-    output["standard_wavelengthranges"] = wavelength_ranges
+    config.state["standard_wavelengthranges"] = wavelength_ranges
     
     #
     # Load and store the standard's B mag, V mag, and effective temperature.
@@ -195,16 +185,16 @@ def load_standard(
 
     result = query_simbad(standard_info)
 
-    output['standard_name'] = result['name']
-    output['standard_sptype'] = result['sptype']
-    output['standard_vmag'] = result['vmag']
-    output['standard_bmag'] = result['bmag']
-    output['standard_teff'] = sptype2teff(result['sptype'])
+    config.state['standard_name'] = result['name']
+    config.state['standard_sptype'] = result['sptype']
+    config.state['standard_vmag'] = result['vmag']
+    config.state['standard_bmag'] = result['bmag']
+    config.state['standard_teff'] = sptype2teff(result['sptype'])
 
     # Set default things
 
-    output['standard_rv'] = 0.0
-    output['vega_pixelshift'] = 0.0
+    config.state['standard_rv'] = 0.0
+    config.state['vega_pixelshift'] = 0.0
 
     #
     # Load and store the hydrogen lines
@@ -212,9 +202,9 @@ def load_standard(
     
     result = read.read_hlines_file()
 
-    output["H_wavelengths"] = result[0]
-    output["H_latex_ids"] = result[1]
-    output["H_ascii_ids"] = result[1]
+    config.state["H_wavelengths"] = result[0]
+    config.state["H_latex_ids"] = result[1]
+    config.state["H_ascii_ids"] = result[1]
     
     #
     # Load the IP coefficients for the specific slit
@@ -232,8 +222,6 @@ def load_standard(
 
     ip_coefficients = np.squeeze(np.array((c0[z], c1[z], c2[z])))
 
-    output["ip_coefficients"] = ip_coefficients
-
     config.state["ip_coefficients"] = ip_coefficients
 
     #
@@ -248,14 +236,14 @@ def load_standard(
         atmosphere = linear_interp1d(wavelengths, transmission, spectra[i, 0, :])
         atmospheric_transmission[i, 1, :] = atmosphere
 
-    output["atmospheric_transmission"] = atmospheric_transmission
+    config.state["atmospheric_transmission"] = atmospheric_transmission
 
     #
     # Get and store the mode telluric information
     #
 
     fullpath = os.path.join(setup.state["instrument_path"], 
-        output["instrument_mode"]+"_telluric.dat")
+        config.state["instrument_mode"]+"_telluric.dat")
 
     result = read.read_telluric_file(fullpath)
     keys = list(result.keys())
@@ -264,13 +252,13 @@ def load_standard(
 
     for i in range(len(keys)):
 
-        output[keys[i]] = vals[i]
+        config.state[keys[i]] = vals[i]
 
     #
     # Get and store the Vega model 
     #
 
-    root = "Vega" + output["telluric_vegamodel"] + ".fits"
+    root = "Vega" + config.state["telluric_vegamodel"] + ".fits"
         
     fullpath = mishu.fetch(root)
 
@@ -281,27 +269,24 @@ def load_standard(
 
     # Store the results
 
-    output["vega_wavelength"] = data["wavelength"]
-    output["vega_fluxdensity"] = data["flux density"]
-    output["vega_continuum"] = data["continuum flux density"]
-    output["vega_fitted_continuum"] = data["fitted continuum flux density"]
+    config.state["vega_wavelength"] = data["wavelength"]
+    config.state["vega_fluxdensity"] = data["flux density"]
+    config.state["vega_continuum"] = data["continuum flux density"]
+    config.state["vega_fitted_continuum"] = data["fitted continuum flux density"]
 
     normalized = data["flux density"] / data["continuum flux density"]
 
-    output["vega_normalized_fluxdensity"] = normalized
+    config.state["vega_normalized_fluxdensity"] = normalized
 
-    #
-    # Clear the state variable and store user inputs
-    #
+    # Create the output dictionary
 
-    config.state.clear()
-
-    keys = list(output.keys())
-    vals = list(output.values())
-
-    for i in range(len(keys)):
-
-        config.state[keys[i]] = vals[i]
+#    output = {}
+#    
+#    output["vega_wavelength"] = data["wavelength"]
+#    output["vega_fluxdensity"] = data["flux density"]
+#    output["vega_continuum"] = data["continuum flux density"]
+#    output["vega_fitted_continuum"] = data["fitted continuum flux density"]
+#    output["vega_normalized_fluxdensity"] = normalized
 
     #
     # Set the done variables
@@ -311,6 +296,4 @@ def load_standard(
     config.state["normalize_done"] = False
     config.state["rv_done"] = False
     config.state["kernel_done"] = False
-
-    return output
 

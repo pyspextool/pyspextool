@@ -102,7 +102,7 @@ def plot_deconvolve_line(
     check_parameter('plot_deconvolve_line', 'plot_number', plot_number,
                     ['int','NoneType'])
 
-    check_parameter('plot_deconvolve_line', 'figure_size', figure_size, 'tuple')
+    check_parameter('plot_deconvolve_line', 'figure_size', figure_size, 'ndarray')
 
     check_parameter('plot_deconvolve_line', 'font_size', font_size,
                     ['int','float'])
@@ -224,6 +224,7 @@ def plot_deconvolve_line(
         # change all spines
     for axis in ['top','bottom','left','right']:
         axes1.spines[axis].set_linewidth(spine_linewidth)
+
 
 def plot_estimate_ewscales(
     plot_number:int,
@@ -545,7 +546,7 @@ def plot_measure_linerv(
     check_parameter('plot_measure_linerv', 'plot_number', plot_number,
                     ['int','NoneType'])
 
-    check_parameter('plot_measure_linerv', 'figure_size', figure_size, 'tuple')
+    check_parameter('plot_measure_linerv', 'figure_size', figure_size, 'ndarray')
 
     check_parameter('plot_measure_linerv', 'font_size', font_size,
                     ['int','float'])

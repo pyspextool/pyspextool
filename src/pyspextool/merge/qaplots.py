@@ -9,20 +9,22 @@ from pyspextool.io.check import check_parameter
 from pyspextool.merge.core import get_spectra_position
 from pyspextool.plot.limits import get_spectra_range
 
-def plot_merges(plot_number:int,
-                subplot_size:tuple,
-                subplot_stackmax:int,
-                font_size:int,
-                scale:int | float,
-                spectrum_linewidth:int | float,
-                spine_linewidth:int | float,
-                xlabel:str,
-                spectra:npt.ArrayLike,
-                orders:npt.ArrayLike,
-                aperture:int,
-                merged_spectra:npt.ArrayLike,
-                n_overlaps:float=1,
-                reverse_order:bool=True):
+def plot_merges(
+        plot_number:int,
+        subplot_size:tuple,
+        subplot_stackmax:int,
+        font_size:int,
+        scale:int | float,
+        spectrum_linewidth:int | float,
+        spine_linewidth:int | float,
+        xlabel:str,
+        spectra:npt.ArrayLike,
+        orders:npt.ArrayLike,
+        aperture:int,
+        merged_spectra:npt.ArrayLike,
+        n_overlaps:float=1,
+        reverse_order:bool=True,
+)-> None:
 
     """
     To create a QA plot for order merging
@@ -63,33 +65,46 @@ def plot_merges(plot_number:int,
     # Check parameters
     #
 
-    check_parameter('plot_merges', 'plot_number', plot_number, 
-                    ['int', 'NoneType'])
+    # fmt: off
 
-    check_parameter('plot_merges', 'subplot_size', subplot_size, 'tuple')
+    check_parameter('plot_merges', 'plot_number', 
+                    plot_number,  ['int', 'NoneType'])
 
-    check_parameter('plot_merges', 'subplot_stackmax', subplot_stackmax, 'int')
+    check_parameter('plot_merges', 'subplot_size', 
+                    subplot_size, 'tuple')
 
-    check_parameter('plot_merges', 'font_size', font_size, 'int')
+    check_parameter('plot_merges', 'subplot_stackmax', 
+                    subplot_stackmax, 'int')
 
-    check_parameter('plot_merges', 'scale', scale, ['int','float'])
+    check_parameter('plot_merges', 'font_size', 
+                    font_size, 'int')
+
+    check_parameter('plot_merges', 'scale', 
+                    scale, ['int','float'])
 
     check_parameter('plot_merges', 'spectrum_linewidth', 
                     spectrum_linewidth, ['int','float'])        
 
-    check_parameter('plot_merges', 'spine_linewidth', spine_linewidth,
-                    ['int','float'])        
+    check_parameter('plot_merges', 'spine_linewidth', 
+                    spine_linewidth, ['int','float'])        
 
-    check_parameter('plot_merges', 'xlabel', xlabel, 'str')
+    check_parameter('plot_merges', 'xlabel', 
+                    xlabel, 'str')
 
-    check_parameter('plot_merges', 'spectra', spectra, 'ndarray')
+    check_parameter('plot_merges', 'spectra', 
+                    spectra, 'ndarray')
 
-    check_parameter('plot_merges', 'orders', orders, 'ndarray')
+    check_parameter('plot_merges', 'orders', 
+                    orders, 'ndarray')
 
-    check_parameter('plot_merges', 'aperture', aperture, 'int')
+    check_parameter('plot_merges', 'aperture', 
+                    aperture, 'int')
 
-    check_parameter('plot_merges', 'merged_spectra', merged_spectra, 
-                    'list')    
+    check_parameter('plot_merges', 'merged_spectra', 
+                    merged_spectra, 'list')    
+
+    # fmt: on
+
     #
     # Get important information
     #
