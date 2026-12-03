@@ -16,9 +16,8 @@ def _unit(value):
         return u.dimensionless_unscaled
     # Spextool uses A for Angstrom, whereas Astropy interprets A as amperes.
     value = re.sub(r"\bA(?=-?\d|\b)", "Angstrom", value)
-    if " / DN s-1" in value:
-        numerator, _ = value.split(" / DN s-1", 1)
-        return u.Unit(numerator) / (u.DN / u.s)
+    if value.endswith(" / DN s-1"):
+        return _unit(value.removesuffix(" / DN s-1")) / (u.DN / u.s)
     return u.Unit(value)
 
 

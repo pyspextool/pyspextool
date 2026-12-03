@@ -66,6 +66,7 @@ def test_multiorder_and_apertures(tmp_path):
 @pytest.mark.parametrize(
     ("unit", "expected"),
     [("reflectance", u.dimensionless_unscaled),
+     ("reflectance / DN s-1", u.s / u.DN),
      ("W m-2 um-1 / DN s-1", u.W / u.m**2 / u.um / (u.DN / u.s))],
 )
 def test_other_flux_units(tmp_path, unit, expected):
