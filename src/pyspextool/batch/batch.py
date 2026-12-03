@@ -37,9 +37,9 @@ warnings.simplefilter('ignore', category=AstropyWarning)
 
 import pyspextool as ps
 from pyspextool import config as setup
-from pyspextool.extract.flat import read_flat_fits
+from pyspextool.io.read import read_flat_fits
 from pyspextool.io.files import extract_filestring,make_full_path
-from pyspextool.io.read_spectra_fits import read_spectra_fits
+from pyspextool.io.read import read_spectra_fits
 from pyspextool.utils.arrays import numberList
 
 VERSION = '2026 May 29'

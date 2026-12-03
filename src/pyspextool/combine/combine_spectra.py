@@ -1,26 +1,29 @@
 import numpy as np
 from astropy.io import fits
-from os.path import basename as osbasename, join as osjoin
+import os
 import logging
 
 from pyspextool import config as setup
-from pyspextool.combine import config as combine
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.combine import config as config
+from pyspextool.io.check import check_parameter
+from pyspextool.io import toml
 from pyspextool.utils import math
 from pyspextool.io.fitsheader import average_headerinfo
 from pyspextool.utils.split_text import split_text
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.plot.plot_spectra import plot_spectra
 
+logger = logging.getLogger("pyspextool")
 
 def combine_spectra(
-    statistic:str='robust weighted mean',
-    robust_sigma:int | float=8,
+    statistic:str=None,
+    robust_sigma_threshold:int | float=None,
     verbose:bool=None,
     qa_show:bool=None,
     qa_showscale:float | int=None,
     qa_showblock:bool=None,
-    qa_write:bool=None):
+    qa_write:bool=None,
+):
 
 
     """
@@ -39,7 +42,7 @@ def combine_spectra(
 
         1.482*median(|x_i-x_med|).
 
-    robust_sigma : float or int, default 8
+    robust_sigma_threshold : float or int, default 8
         The sigma threshold of a robust statistic is requested.   Values are 
         identified as outliers if 
 
@@ -76,106 +79,122 @@ def combine_spectra(
         
     Returns
     -------
-    None
-        Write a pySpextool FITS file to the proc/ directory.
+    dict
+       `"combine_spectra_qafile_fullpath"`: str, default None
+           The fullpath to the the QA plot.
+
 
     """
 
+
     #
-    # Check to make sure we can proceed.
+    # Do standard checks
     #
 
-    if combine.state['scale_done'] is False:
+    # Check to make sure we can proceed.
+
+    if config.state['scale_done'] is False:
 
         message = 'Previous steps complete.  Please run combine.scale_spectra.'
         raise pySpextoolError(message)
     
-    #
-    # Check the parameters and QA keywords
-    #
+    # Check the parameters
+    # fmt: off
 
-    check_parameter('combine_spectra', 'statistic', statistic, 'str',
-                    possible_values=combine.state['statistics'])
+    check_parameter('combine_spectra', 'statistic', 
+                    statistic, ['NoneType', 'str'])
+#                    possible_values=[config.state['statistics'],None])
 
-    check_parameter('combine_spectra', 'robust_sigma', robust_sigma,
-                    ['int', 'float'])            
+    check_parameter('combine_spectra', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['int', 'float','NoneType'])  
+          
+    check_parameter('combine_spectra', 'verbose', 
+                    verbose, ['NoneType', 'bool'])
 
-    check_parameter('combine_spectra', 'verbose', verbose,
-                    ['NoneType', 'bool'])
+    check_parameter('combine_spectra', 'qa_write', 
+                    qa_write, ['NoneType', 'bool'])
 
-    check_parameter('combine_spectra', 'qa_write', qa_write,
-                    ['NoneType', 'bool'])
+    check_parameter('combine_spectra', 'qa_show', 
+                    qa_show, ['NoneType', 'bool'])
 
-    check_parameter('combine_spectra', 'qa_show', qa_show,
-                    ['NoneType', 'bool'])
+    check_parameter('combine_spectra', 'qa_showscale', 
+                    qa_showscale, ['int', 'float', 'NoneType'])
 
-    check_parameter('combine_spectra', 'qa_showscale', qa_showscale,
-                    ['int', 'float', 'NoneType'])
-
-    check_parameter('combine_spectra', 'qa_showblock', qa_showblock,
-                    ['NoneType', 'bool'])
+    check_parameter('combine_spectra', 'qa_showblock', 
+                    qa_showblock, ['NoneType', 'bool'])
     
-    qa = check_qakeywords(
-        verbose=verbose,
-        show=qa_show,
-        showscale=qa_showscale,
-        showblock=qa_showblock,
-        write=qa_write)
-    
+    # fmt: on
+
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'combine.combine_spectra.statistic':statistic},
+        {'combine.combine_spectra.robust_sigma_threshold':
+         robust_sigma_threshold},
+        {'setup.verbose':verbose},
+        {'setup.qa_write':qa_write},
+        {'setup.qa_show':qa_show},
+        {'setup.qa_showscale':qa_showscale},
+        {'setup.qa_showblock':qa_showblock}
+    )
+
     #
+    # Start the real work
+    #
+    
     # Create output arrays
-    #
 
-    intensity = np.full_like(combine.state['wavelengths'], np.nan)
-    uncertainty = np.full_like(combine.state['wavelengths'], np.nan)
-    bitmask = np.full_like(combine.state['wavelengths'], 0,dtype=np.int8)
+    intensity = np.full_like(config.state['wavelengths'], np.nan)
+    uncertainty = np.full_like(config.state['wavelengths'], np.nan)
+    bitmask = np.full_like(config.state['wavelengths'], 0,dtype=np.int8)
 
 
-    logging.info(' Combining the spectra using a '+statistic+'.')
+    logging.info(' Combining the spectra using a '+parms['statistic']+'.')
     
     #
     #  Loop over apertures and orders
     #
 
-    for i in range(combine.state['final_napertures']):
+    for i in range(config.state['final_napertures']):
 
-        for j in range(combine.state['norders']):
+        for j in range(config.state['norders']):
 
-            data = combine.state['intensities'][i,j,:,:]
-            unc = combine.state['uncertainties'][i,j,:,:]
-            var = combine.state['uncertainties'][i,j,:,:]**2
+            data = config.state['intensities'][i,j,:,:]
+            unc = config.state['uncertainties'][i,j,:,:]
+            var = config.state['uncertainties'][i,j,:,:]**2
 
             # First do the data
 
-            if statistic == 'robust weighted mean':
+            if parms['statistic'] == 'robust weighted mean':
 
                 result = math.mean_data_stack(
                     data, 
-                    robust=robust_sigma,
+                    robust=parms['robust_sigma_threshold'],
                     weights=1/var, 
                     stderr=True)
 
-            elif statistic == 'robust mean':
+            elif parms['statistic'] == 'robust mean':
 
                 result = math.mean_data_stack(
                     data, 
-                    robust=sigma, 
+                    robust=parms['robust_sigma_threshold'], 
                     stderr=True)
 
-            elif statistic == 'weighted mean':
+            elif parms['statistic'] == 'weighted mean':
 
                 result = math.mean_data_stack(
                     data,
                     weights=1/var, 
                     stderr=True)
 
-            elif statistic == 'mean':
+            elif parms['statistic'] == 'mean':
 
                 result = math.mean_data_stack(
                     data,
                     stderr=True)
 
-            elif statistic == 'median':                        
+            elif parms['statistic'] == 'median':                        
 
                 result = math.median_data_stack(
                     data,
@@ -186,7 +205,7 @@ def combine_spectra(
 
             # Now do the mask
 
-            array = combine.state['bitmasks'][i,j,:,:]
+            array = config.state['bitmasks'][i,j,:,:]
             mask = math.combine_flag_stack(array)
 
             # Store the results
@@ -202,33 +221,33 @@ def combine_spectra(
     # Create an array into which you can store the results
 
     
-    shape = (combine.state['norders']*combine.state['final_napertures'],4, \
-             combine.state['npixels'])
+    shape = (config.state['norders']*config.state['final_napertures'],4, \
+             config.state['npixels'])
     array = np.empty(shape)
 
     # File the array with the result of the combination
     
-    for i in range(combine.state['norders']):
+    for i in range(config.state['norders']):
 
-        for j in range(combine.state['final_napertures']):        
+        for j in range(config.state['final_napertures']):        
 
-            idx = i*combine.state['final_napertures']+j            
-            array[idx,0,:]  = combine.state['wavelengths'][j,i]
+            idx = i*config.state['final_napertures']+j            
+            array[idx,0,:]  = config.state['wavelengths'][j,i]
             array[idx,1,:]  = intensity[j,i]
             array[idx,2,:]  = uncertainty[j,i]
             array[idx,3,:]  = bitmask[j,i]
 
     # Determine useful things depending on combination mode
         
-    if combine.state['combine_apertures'] is False:
+    if config.state['combine_apertures'] is False:
 
         napertures_combined = 0
-        avehdr = average_headerinfo(combine.state['headers'])
+        avehdr = average_headerinfo(config.state['headers'])
 
     else:
 
         napertures_combined = 2
-        avehdr = combine.state['headers'][0]
+        avehdr = config.state['headers'][0]
         avehdr['TOTITIME'] = [2*avehdr['TOTITIME'][0],
                               ' Total integration time (sec)']
 
@@ -246,35 +265,35 @@ def combine_spectra(
 
     avehdr['MODULE'][0] = 'combine'
 
-    avehdr['FILENAME'][0] = combine.state['output_filename']+'.fits'
+    avehdr['FILENAME'][0] = config.state['outputfile_rootname']+'.fits'
 
 
-    avehdr['NAPS'][0] = combine.state['final_napertures']
+    avehdr['NAPS'][0] = config.state['final_napertures']
 
-    avehdr['CMB_NFL'] = [combine.state['nfiles'],
+    avehdr['CMB_NFL'] = [config.state['nfiles'],
                           'Number of spectra files combined']
 
     avehdr['CMB_NAP'] = [napertures_combined,
                           'Number of apertures combined']
 
-    avehdr['CMB_STAT'] = [statistic,
+    avehdr['CMB_STAT'] = [parms['statistic'],
                           'Combination statistic']
 
-    avehdr['CMB_THSH'] = [robust_sigma,
+    avehdr['CMB_THSH'] = [parms['robust_sigma_threshold'],
                          'Combination robust threshold (if used)']   
 
     # Add the S/N ratio 
 
-    for i in range(combine.state['norders']):
+    for i in range(config.state['norders']):
 
-        name = 'SNRO' + str(combine.state['orders'][i]).zfill(3)
+        name = 'SNRO' + str(config.state['orders'][i]).zfill(3)
         comment = ' Median S/N for order ' + \
-            str(combine.state['orders'][i]).zfill(3)
+            str(config.state['orders'][i]).zfill(3)
 
         values = []
-        for j in range(combine.state['final_napertures']):        
+        for j in range(config.state['final_napertures']):        
 
-            idx = i*combine.state['final_napertures']+j
+            idx = i*config.state['final_napertures']+j
         
             signal = array[idx,1,:]
             noise = array[idx,2,:]
@@ -309,17 +328,17 @@ def combine_spectra(
 
     # Strip the directories.
 
-    files = [osbasename(i) for i in combine.state['input_files']]
+    files = config.state['inputfiles_fullnames']
                         
     # Deal with the general history
 
     history = 'The spectra in the file(s) '+', '.join(files)+\
-              ' were combined using a '+statistic
+              ' were combined using a '+parms['statistic']
 
-    if statistic[0:6] == 'robust':
+    if parms['statistic'][0:6] == 'robust':
 
         history += ' with a sigma threshold of '+\
-                   str(robust_sigma)+'.  '
+                   str(parms['robust_sigma_threshold'])+'.  '
 
     else:
 
@@ -327,16 +346,16 @@ def combine_spectra(
 
     # Now do the modifications for each aperture
 
-    for i in range(combine.state['final_napertures']):
+    for i in range(config.state['final_napertures']):
 
         history += 'Aperture '+str(i+1)+' modifications: '
         
-        if combine.state['spectra_scaled']:
+        if config.state['spectra_scaled']:
 
-            scales = [str(i) for i in combine.state['scales'][i,:]]
+            scales = [str(i) for i in config.state['scales'][i,:]]
             
             history += 'The scale factors were determined using order '+\
-              str(combine.state['scale_order'])+' and are: '+\
+              str(config.state['scale_order'])+' and are: '+\
               ', '.join(scales)+'.  '
 
     # Now split, add the old history, and add to the hdr
@@ -353,42 +372,57 @@ def combine_spectra(
     # Write the file out
     #
 
-    full_path = osjoin(setup.state['proc_path'],
-                       combine.state['output_filename']+'.fits')
+    full_path = os.path.join(setup.state['proc_path'],
+                       config.state['outputfile_rootname']+'.fits')
 
     fits.writeto(full_path, array, hdr, overwrite=True)
 
-    logging.info(' Wrote file '+osbasename(full_path) + ' to proc/.')
+    logging.info(' Wrote file '+os.path.basename(full_path) + ' to proc/.')
+
+
+    outputs = {
+        "combine_spectra_fitsfile_fullpath":full_path, 
+        "combine_spectra_qafile_fullpath":None, 
+    }        
+
 
     #
     # Do the QA plotting
     #
     
-    if qa['show'] is True:
+    if parms['qa_show'] is True:
 
-        plot_spectra(full_path,
-                     figure_size=setup.plots['landscape_size'],
-                     font_size=setup.plots['font_size'], 
-                     spectrum_linewidth=setup.plots['spectrum_linewidth'],
-                     spine_linewidth=setup.plots['spine_linewidth'],
-                     showblock=qa['showblock'],
-                     showscale=qa['showscale'])
+        plot_spectra(
+            full_path,
+            figure_size=setup.plots['landscape_size'],
+            font_size=setup.plots['font_size'], 
+            spectrum_linewidth=setup.plots['spectrum_linewidth'],
+            spine_linewidth=setup.plots['spine_linewidth'],
+            showblock=parms['qa_showblock'],
+            showscale=parms['qa_showscale']
+        )
 
     
-    if qa['write'] is True:
+    if parms['qa_write'] is True:
 
-        qafullpath = osjoin(setup.state['qa_path'],
-                            combine.state['output_filename']+\
-                            setup.state['qa_extension'])
+        qafullpath = os.path.join(
+            setup.state['qa_path'],
+            config.state['outputfile_rootname']+\
+            setup.plots['qa_extension'])
         
-        plot_spectra(full_path,
-                     figure_size=setup.plots['landscape_size'],
-                     font_size=setup.plots['font_size'],
-                     spectrum_linewidth=setup.plots['spectrum_linewidth'],
-                     spine_linewidth=setup.plots['spine_linewidth'],
-                     output_fullpath=qafullpath)
-    
-            
+        plot_spectra(
+            full_path,
+            figure_size=setup.plots['landscape_size'],
+            font_size=setup.plots['font_size'],
+            spectrum_linewidth=setup.plots['spectrum_linewidth'],
+            spine_linewidth=setup.plots['spine_linewidth'],
+            output_fullpath=qafullpath
+        )
+                
+        outputs["combine_spectra_qafile_fullpath"] = qafullpath
+
+    return outputs
+
             
         
             

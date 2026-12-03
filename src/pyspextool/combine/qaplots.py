@@ -67,7 +67,8 @@ def plot_allorders(
     check_parameter('plot_allorders', 'plot_number', plot_number, 
                     ['int','NoneType'])
 
-    check_parameter('plot_allorders', 'figure_size', figure_size, 'tuple')
+    check_parameter('plot_allorders', 'figure_size', figure_size, 
+                    ['ndarray', 'tuple'])
 
     check_parameter('plot_allorders', 'font_size', font_size, ['int','float'])
 

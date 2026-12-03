@@ -8,7 +8,7 @@ from matplotlib.ticker import AutoMinorLocator
 from pyspextool.fit.robust_savgol import robust_savgol
 from pyspextool.plot.limits import get_spectra_range
 from pyspextool.io.check import check_parameter, check_file
-from pyspextool.io.read_spectra_fits import read_spectra_fits
+from pyspextool.io.read import read_spectra_fits
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.utils.math import bit_set
 
@@ -23,7 +23,7 @@ def plot_spectra(
         spine_linewidth:int | float=1.5,
         yrange_buffer:int | float=0.05,
         order_numbers:bool=True,
-        figure_size:tuple=(9,7),
+        figure_size:tuple| npt.ArrayLike=(9,7),
         font_size:int=12,               
         output_fullpath:str=None,
         showblock:bool=False,
@@ -96,49 +96,65 @@ def plot_spectra(
     # Check parameters
     #
 
-    check_parameter('plot_spectra', 'file', file, 'str')
+    # fmt: off
 
-    check_parameter('plot_spectra', 'ytype', ytype, 'str',
+    check_parameter('plot_spectra', 'file', 
+                    file, 'str')
+
+    check_parameter('plot_spectra', 'ytype', 
+                    ytype, 'str',
                     ['flux', 'uncertainty', 'snr', 'flux and uncertainty'])
 
-    check_parameter('plot_spectra', 'apertures', apertures,
-                    ['NoneType', 'int', 'list'])
+    check_parameter('plot_spectra', 'apertures', 
+                    apertures, ['NoneType', 'int', 'list'])
     
-    check_parameter('plot_spectra', 'title', title, ['NoneType', 'str'])
+    check_parameter('plot_spectra', 'title', 
+                    title, ['NoneType', 'str'])
 
     check_parameter('plot_spectra', 'colors', colors,
                     ['NoneType', 'str', 'list'])
 
-    check_parameter('plot_spectra', 'spectrum_linewidth', spectrum_linewidth,
-                    ['float', 'int'])
+    check_parameter('plot_spectra', 'spectrum_linewidth', 
+                    spectrum_linewidth, ['float', 'int'])
 
-    check_parameter('plot_spectra', 'spine_linewidth', spine_linewidth,
-                    ['float', 'int'])
+    check_parameter('plot_spectra', 'spine_linewidth', 
+                    spine_linewidth, ['float', 'int'])
         
-    check_parameter('plot_spectra', 'yrange_buffer', yrange_buffer, 'float')
+    check_parameter('plot_spectra', 'yrange_buffer', 
+                    yrange_buffer, 'float')
 
-    check_parameter('plot_spectra', 'order_numbers', order_numbers, 'bool')
+    check_parameter('plot_spectra', 'order_numbers', 
+                    order_numbers, 'bool')
 
-    check_parameter('plot_spectra', 'figure_size', figure_size, 'tuple')
+    check_parameter('plot_spectra', 'figure_size', 
+                    figure_size, ['ndarray', 'tuple'])
 
-    check_parameter('plot_spectra', 'font_size', font_size, ['int','float'])
+    check_parameter('plot_spectra', 'font_size', 
+                    font_size, ['int','float'])
 
-    check_parameter('plot_spectra', 'output_fullpath', output_fullpath,
-                    ['NoneType','str'])            
+    check_parameter('plot_spectra', 'output_fullpath', 
+                    output_fullpath, ['NoneType','str'])            
 
-    check_parameter('plot_spectra', 'showblock', showblock, 'bool')
+    check_parameter('plot_spectra', 'showblock', 
+                    showblock, 'bool')
 
-    check_parameter('plot_spectra', 'plot_number', plot_number,
-                    ['NoneType', 'int'])    
+    check_parameter('plot_spectra', 'plot_number', 
+                    plot_number, ['NoneType', 'int'])    
 
-    check_parameter('plot_spectra', 'flag_linearity', flag_linearity, 'bool')
+    check_parameter('plot_spectra', 'flag_linearity', 
+                    flag_linearity, 'bool')
     
-    check_parameter('plot_spectra', 'flag_optimal', flag_optimal, 'bool')
+    check_parameter('plot_spectra', 'flag_optimal', 
+                    flag_optimal, 'bool')
 
-    check_parameter('plot_spectra', 'flag_replace', flag_replace, 'bool')
+    check_parameter('plot_spectra', 'flag_replace', 
+                    flag_replace, 'bool')
 
-    check_parameter('plot_spectra', 'flag_fix', flag_fix, 'bool')    
+    check_parameter('plot_spectra', 'flag_fix', 
+                    flag_fix, 'bool')    
     
+    # fmt: on
+
     #
     # Read the file
     #

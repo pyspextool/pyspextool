@@ -1,39 +1,42 @@
 import logging
 
 from pyspextool import config as setup
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.io.check import check_parameter
+from pyspextool.io import toml
 from pyspextool.telluric.make_correction_spectra import make_correction_spectra
 from pyspextool.telluric.correct_spectra import correct_spectra
 
-logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.INFO)
-logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.DEBUG)
+logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.INFO)
+logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.DEBUG)
+
 
 def telluric(
-    object_filenames:str | list,
-    standard_filename:str,
-    standard_info:list | str | dict,
-    telluric_filename:str,
-    corrected_filenames:str,
-    correction_type:str='A0 V',
-    output_units:str='W m-2 um-1',
-    user_shiftranges:list=None,
-    write_model_spectra:bool=False,                        
-    verbose:bool=None,
-    qa_show:bool=None,
-    qa_showscale:float=None,
-    qa_showblock:bool=None,
-    qa_write:bool=None):
-
-                        
+    objectfiles: str | list,
+    standardfile_fullname: str,
+    standard_info: list | str | dict,
+    correctionfile_rootname: str,
+    correctedfiles: str,
+    correction_type: str = None,
+    correctedintensity_units: str = None,
+    user_shiftranges: list = None,
+    write_model_spectra: bool = None,
+    skip_adjust_ews: bool = None,
+    verbose: bool = None,
+    qa_show: bool = None,
+    qa_showscale: float = None,
+    qa_showblock: bool = None,
+    qa_write: bool = None,
+):
     """
     To correct spectra for telluric absorption and flux calibrate.
 
-   
+
     Parameters
     ----------
-    object_filenames : str or list
-        If type is str, then a comma-separated string of full pyspextool file names, 
-        e.g. 'spc00001.a.fits, spc00002.b.fits' or a single file 'spc00001.a.fits'
+    objectfiles : str or list
+        If type is str, then a comma-separated string of full pyspextool
+        file names, e.g. 'spc00001.a.fits, spc00002.b.fits' or a single
+        file 'spc00001.a.fits'
 
         If type is list, then a two-element list where
         files[0] is a string giving the perfix.
@@ -41,7 +44,7 @@ def telluric(
 
         e.g. ['spectra', '1-2']
 
-    standard_filename : str 
+    standardfile_fullname : str
         The name of the pySpextool FITS file containing the standard star
         spectra.
 
@@ -59,7 +62,7 @@ def telluric(
 
         `"id"` : str
             The name of the standard.
-    
+
         `"sptype"` : str
             The standard star spectral type.
 
@@ -69,16 +72,17 @@ def telluric(
         `"vmag"` : int or float
             The standard star V-band magnitude.
 
-    telluric_filename : str 
-        The output name of the pySpextool FITS file containing the telluric correction
-        spectra.
+    correctionfile_rootname : str
+        The root file name (sans .fits) of the pySpextool FITS file
+        containing the telluric correction spectra.
 
-    corrected_filenames : str
-        If type `object_filenames` is str, then a comma-separated string of the full 
-        output file names, e.g. 'spectra00001, spectra00002'.  The number of input 
-        files must equal the the number of output files.
+    correctedfiles : str
+        If type `objectfiles` is str, then a comma-separated string of the root
+        output file names, e.g. 'spectra00001, spectra00002'.  The number of
+        input files must equal the the number of output files.
 
-        If type `object_filenames` is list, then the prefix, e.g. 'spectra'.  
+        If type `objectfiles` is list, then the prefix, e.g. 'spectra', of the
+        output files.
 
     correction_type : {'A0 V', 'reflectance', 'basic'}
         The type of telluric correction requested.
@@ -86,88 +90,121 @@ def telluric(
         type = 'reflectance' -> ratio the object and standard.
         type = 'basic' -> ratio the object and standard and multiply by a
                Planck function of the appropriate temperature.
-    
-    output_units : {'W m-2 um-1', 'erg s-1 cm-2 A-1', 'W m-2 Hz-1', 
+
+    correctedintensity_units : {'W m-2 um-1', 'erg s-1 cm-2 A-1', 'W m-2 Hz-1',
                     'ergs s-1 cm-2 Hz-1', 'Jy', 'mJy', 'uJy'}
         The flux density units of the output.
 
         If `correction_type`=True, this has no effect.
 
     user_shiftranges : tuple, list, deafult None
-        If a (3,) tuple, then 
+        If a (3,) tuple, then
         (order number, lower wavelength, upper wavelength).
 
         If a (0,) tuple, then no shifts are requested.
 
         If a list, then a (norders,) list of (3,) tuples as
         (order number, lower wavelength, upper wavelength).
-       
-    write_model_spectra : {False, True}
-        Set to True to write the modified Vega model to disk.
+
+    write_model_spectra : {None, False, True}
+        Set to None to default to the user or package .toml value.
+        Set to True to write model spectra to disk.
+        Set to False to not write model spectra to disk.
+
+    skip_adjust_ews : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to adjust EWs.
+        Set to False to not adjust EWs.
 
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
+
     qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to show a QA plot on the screen.
         Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
-
-    qa_showblock : {None, True, False}
-        Set to True to block the screen QA plot.
-        Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
-    
-    qa_showscale : float or int, default=None
-        The scale factor by which to increase or decrease the default size of
-        the plot window.  Set to None to default to setup.state['qa_scale'].    
 
     qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to write a QA plot to disk
         Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
-       
+
+    qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to block the screen QA plot.
+        Set to False to not block the screen QA plot.
+
+    qa_showscale : float or int, default None
+        The scale factor by which to increase or decrease the default size of
+        the plot window.  This does NOT affect plots written to disk.
+
+        Set to None to default to the user or package .toml value.
+
     Returns
     -------
-    None
-        Writes pyspextool FITS file(s) to disk.
+    dict
+    'normalize_line_qafile_fullpath' : str
+
+    'measure_radialvelocity_qafile_fullpath' : str
+
+    'make_kernel_qafile_fullpath' : str
+
+    '_shift_spectra_qafile_fullpath' : str
+
+    'correct_spectra_qafile_fullpath' : str
+
+    'correct_spectra_snrqafile_fullapath' : str
+
+    'correct_spectra_fitsfile_fullpath' : str
+
+    'write_telluric_spectra_model_spectra_fitsfile_fullpath' : str
+
+    'write_telluric_spectra_telluric_spectra_fitsfile_fullpath' : str
 
     """
-    
+
     #
+    # Do standard checks
+    #
+
     # Check the parameters and keywords
-    #
 
-    check_parameter('telluric', 'object_filenames', 
-                    object_filenames, ['str', 'list'])
+    # fmt:off
 
-    check_parameter('telluric', 'standard_filename', 
-                    standard_filename, 'str')
+    check_parameter('telluric', 'objectfiles', 
+                    objectfiles, ['str', 'list'])
+
+    check_parameter('telluric', 'standardfile_fullname', 
+                    standardfile_fullname, 'str')
 
     check_parameter('telluric', 'standard_info', 
                     standard_info, ['str','list','dict'])
         
-    check_parameter('telluric', 'telluric_filename', 
-                    telluric_filename, 'str')
+    check_parameter('telluric', 'correctionfile_rootname', 
+                    correctionfile_rootname, 'str')
 
-    check_parameter('telluric', 'corrected_filenames', 
-                    corrected_filenames, 'str')
+    check_parameter('telluric', 'correctedfiles', 
+                    correctedfiles, 'str')
 
     check_parameter('telluric', 'correction_type', 
-                    correction_type, 'str',
-                    possible_values=setup.state['telluric_correctiontypes'])
+                    correction_type, ['NoneType', 'str'],
+                    possible_values=
+                    setup.state['telluric_correctiontypes'].append(None))
 
     check_parameter('telluric', 'write_model_spectra', 
-                    write_model_spectra, 'bool')
-    
-    check_parameter('telluric', 'output_units', 
-                    output_units, 'str')
+                    write_model_spectra, ['NoneType', 'bool'])
+
+    check_parameter('telluric', 'skip_adjust_ews', 
+                    write_model_spectra, ['NoneType', 'bool'])
+
+    check_parameter('telluric', 'correctedintensity_units', 
+                    correctedintensity_units, ['NoneType', 'str'])
 
     check_parameter('telluric', 'verbose', 
                     verbose, ['NoneType', 'bool'])
-    
+
     check_parameter('telluric', 'qa_write', 
                     qa_write, ['NoneType', 'bool'])
 
@@ -180,43 +217,62 @@ def telluric(
     check_parameter('telluric', 'qa_showblock', 
                     qa_showblock, ['NoneType', 'bool'])
 
+    # fmt: on
 
-    qa = check_qakeywords(
-        verbose=verbose,
-        show=qa_show,
-        showscale=qa_showscale,
-        showblock=qa_showblock,
-        write=qa_write)
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state["toml_parameters"],
+        {"setup.verbose": verbose},
+        {"setup.qa_show": qa_show},
+        {"setup.qa_write": qa_write},
+        {"setup.qa_showscale": qa_showscale},
+        {"setup.qa_showblock": qa_showblock},
+        {"telluric.telluric.correction_type": correction_type},
+        {
+            "telluric.telluric.correctedintensity_units": correctedintensity_units
+        },
+        {"telluric.telluric.write_model_spectra": write_model_spectra},
+        {"telluric.telluric.skip_adjust_ews": skip_adjust_ews},
+    )
 
     #
     # Make the telluric correction spectra
     #
 
-    make_correction_spectra(
-        standard_filename,
+    output1 = make_correction_spectra(
+        standardfile_fullname,
         standard_info,
-        telluric_filename,
+        correctionfile_rootname,
         correction_type=correction_type,
-        output_units=output_units,
-        write_model_spectra=write_model_spectra,                        
-        verbose=qa['verbose'],
-        qa_show=qa['show'],
-        qa_showscale=qa['showscale'],
-        qa_showblock=qa['showblock'],
-        qa_write=qa['write'])
+        correctedintensity_units=correctedintensity_units,
+        write_model_spectra=write_model_spectra,
+        skip_adjust_ews=True,
+        verbose=parms["verbose"],
+        qa_show=parms["qa_show"],
+        qa_showscale=parms["qa_showscale"],
+        qa_showblock=parms["qa_showblock"],
+        qa_write=parms["qa_write"],
+    )
 
     #
     # Correct the object spectra
     #
 
-    correct_spectra(
-        object_filenames ,
-        telluric_filename+'.fits',
-        corrected_filenames,
+    output2 = correct_spectra(
+        objectfiles,
+        correctionfile_rootname + ".fits",
+        correctedfiles,
         user_shiftranges=user_shiftranges,
-        verbose=qa['verbose'],
-        qa_show=qa['show'],
-        qa_showscale=qa['showscale'],
-        qa_showblock=qa['showblock'],
-        qa_write=qa['write'])
+        verbose=parms["verbose"],
+        qa_show=parms["qa_show"],
+        qa_showscale=parms["qa_showscale"],
+        qa_showblock=parms["qa_showblock"],
+        qa_write=parms["qa_write"],
+    )
 
+    # Now build the outputs dictionary
+
+    outputs = output1 | output2
+
+    return outputs

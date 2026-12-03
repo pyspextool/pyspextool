@@ -1,27 +1,27 @@
-import logging
 
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.io import toml
+from pyspextool.io.check import check_parameter, check_sansfits
 from pyspextool.combine.load_spectra import load_spectra
 from pyspextool.combine.scale_spectra import scale_spectra as scale_them
 from pyspextool.combine.combine_spectra import combine_spectra
-
-logger = logging.getLogger("pyspextool")
+from pyspextool import config as setup
 
 def combine(
-    files:str | list,
-    output_name:str,
-    scale_spectra:bool=True,
-    scale_order:int=None,
-    scale_wavelengthrange:list=None,
-    scale_wavelengthfraction:float=0.7,
-    correct_spectral_shape:bool=False,
-    statistic:str='robust weighted mean',
-    robust_sigma:int | float=8,
-    verbose:bool=None,
-    qa_show:bool=None,
-    qa_showscale:float | int=None,
-    qa_showblock:bool=None,
-    qa_write:bool=None):    
+        files:str | list,
+        outputfile_rootname:str,
+        scale_spectra:bool=None,
+        scale_order:int=None,
+        scale_wavelengthrange:list=None,
+        scale_wavelengthfraction:float=None,
+#        correct_spectral_shape:bool=None,
+        statistic:str=None,
+        robust_sigma_threshold:int | float=None,
+        verbose:bool=None,
+        qa_show:bool=None,
+        qa_showscale:float | int=None,
+        qa_showblock:bool=None,
+        qa_write:bool=None,
+):    
 
     """
     To combine raw extracted spectra
@@ -38,11 +38,12 @@ def combine(
 
         e.g. ['spc', '1-2']
 
-    output_name : str
+    outputfile_rootname : str
         The output file name sans the suffix.
 
-    scale_spectra : {True, False}
+    scale_spectra : {True, False, None}
         Set to scale the spectra to a common flux level.  See below.
+        If None, then defaults to the user or package .toml value.
 
     scale_order : int or None
         The order number of the spectra to use to compute the scale factors.
@@ -52,9 +53,10 @@ def combine(
         A (2,) list giving the wavelength range, e.g. [1.1,1.15].  If None, 
         defaults to the central `scale_range_fraction` of `scale_order`.
 
-    scale_wavelengthfraction : float, default 0.7
+    scale_wavelengthfraction : float, default None
         A float giving the central fraction of the wavelength range in order
         `scale_order` to be used to determine the scale factors.  
+        If None, then defaults to the user or package .toml value.
 
     statistic : {'robust weighted mean', 'robust mean', 'weighted mean', 
                  'mean', 'median'}
@@ -67,7 +69,7 @@ def combine(
 
         1.482*median(|x_i-x_med|).
 
-    robust_sigma : float or int, default=8
+    robust_sigma_threshold : float or int, default=8
         The sigma threshold of a robust statistic.   Values are identified as
         outliers if
 
@@ -79,28 +81,31 @@ def combine(
         1.482*medianm(|x_i-x_med|).
     
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
+
     qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to show a QA plot on the screen.
         Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
 
     qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to write a QA plot to disk
         Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
-    
+
     qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to block the screen QA plot.
         Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
-    
-    qa_showscale : float or int, default=None
+
+    qa_showscale : float or int, default None
         The scale factor by which to increase or decrease the default size of
-        the plot window.  Set to None to default to setup.state['qa_scale'].    
+        the plot window which is (9,6).  This does NOT affect plots written
+        to disk.
+
+        Set to None to default to the user or package .toml value.
     
     Returns
     -------
@@ -110,87 +115,125 @@ def combine(
     """
 
     #
-    # Check the parameters and QA keywords
+    # Do standard checks
     #
 
-    check_parameter('combine', 'files', files, ['str', 'list'])
+    # Check the parameters
+    # fmt: off
 
-    check_parameter('combine', 'output_name', output_name, 'str')    
+    check_parameter('combine', 'files', 
+                    files, ['str', 'list'])
 
-    check_parameter('combine', 'scale_spectra', scale_spectra, 'bool')
+    check_parameter('combine', 'outputfile_rootname', 
+                    outputfile_rootname, 'str')    
 
-    check_parameter('combine', 'scale_order', scale_order, ['NoneType', 'int'])
+    check_parameter('combine', 'scale_spectra', 
+                    scale_spectra, ['bool','NoneType'])
+
+    check_parameter('combine', 'scale_order', 
+                    scale_order, ['NoneType', 'int'])
 
     check_parameter('combine', 'scale_wavelengthrange',
                     scale_wavelengthrange, ['NoneType', 'list'])
 
     check_parameter('combine', 'scale_wavelengthfraction',
-                    scale_wavelengthfraction, 'float')
+                    scale_wavelengthfraction, ['NoneType','float'])
     
-    check_parameter('combine', 'correct_spectral_shape',
-                    correct_spectral_shape, 'bool')
+    check_parameter('combine', 'statistic', 
+                    statistic, ['NoneType','str'])
+#                    possible_values=[setup.state['statistics'],None])
 
-    check_parameter('combine', 'statistic', statistic, 'str')
+    check_parameter('combine', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['NoneType', 'int', 'float'])
 
-    check_parameter('combine', 'robust_sigma', robust_sigma, ['int', 'float'])
-
-    check_parameter('combine', 'verbose', verbose, ['NoneType', 'bool'])
+    check_parameter('combine', 'verbose', 
+                    verbose, ['NoneType', 'bool'])
     
-    check_parameter('combine', 'qa_write', qa_write, ['NoneType', 'bool'])
+    check_parameter('combine', 'qa_write', 
+                    qa_write, ['NoneType', 'bool'])
 
-    check_parameter('combine', 'qa_show', qa_show, ['NoneType', 'bool'])
+    check_parameter('combine', 'qa_show', 
+                    qa_show, ['NoneType', 'bool'])
 
-    check_parameter('combine', 'qa_showscale', qa_showscale,
-                    ['int', 'float', 'NoneType'])
+    check_parameter('combine', 'qa_showscale', 
+                    qa_showscale, ['int', 'float', 'NoneType'])
 
-    check_parameter('combine', 'qa_showblock', qa_showblock,
-                    ['NoneType', 'bool'])
+    check_parameter('combine', 'qa_showblock', 
+                    qa_showblock, ['NoneType', 'bool'])
     
-    
-    qa = check_qakeywords(verbose=verbose,
-                          show=qa_show,
-                          showscale=qa_showscale,
-                          showblock=qa_showblock,
-                          write=qa_write)
+    # fmt: on
+
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'combine.combine_spectra.statistic':statistic},
+        {'combine.combine_spectra.robust_sigma_threshold':
+         robust_sigma_threshold},
+        {'combine.scale_spectra.scale_wavelengthfraction':
+         scale_wavelengthfraction},
+        {'combine.combine.scale_spectra':scale_spectra},
+        {'setup.verbose':verbose},
+        {'setup.qa_write':qa_write},
+        {'setup.qa_show':qa_show},
+        {'setup.qa_showscale':qa_showscale},
+        {'setup.qa_showblock':qa_showblock}
+    )
 
     #
+    # Start the real work
+    #
+
     # Load the spectra
-    #
 
-    load_spectra(files,
-                 output_name,
-                 verbose=qa['verbose'],
-                 qa_show=qa['show'],
-                 qa_showscale=qa['showscale'],
-                 qa_showblock=qa['showblock'],
-                 qa_write=qa['write'])
+    output1 = load_spectra(
+        files,
+        outputfile_rootname,
+        verbose=parms['verbose'],
+    )
 
-    #
     # Scale the spectra
-    #
 
-    if scale_spectra is True:
+    if parms['scale_spectra'] is True:
     
-        scale_them(order=scale_order,
-                   wavelength_range=scale_wavelengthrange,
-                   wavelength_fraction=scale_wavelengthfraction,
-                   verbose=qa['verbose'],
-                   qa_show=qa['show'],
-                   qa_showscale=qa['showscale'],
-                   qa_showblock=qa['showblock'],
-                   qa_write=qa['write'])
+        # Renamed the function because I have a keyword with the same value.
 
-    #
+        output2 = scale_them(
+            order=scale_order,
+            scale_wavelengthrange=scale_wavelengthrange,
+            scale_wavelengthfraction=parms['scale_wavelengthfraction'],
+            verbose=parms['verbose'],
+            qa_show=parms['qa_show'],
+            qa_showscale=parms['qa_showscale'],
+            qa_showblock=parms['qa_showblock'],
+            qa_write=parms['qa_write']
+        )
+
     # Combine and write the results to disk
-    #
 
-    combine_spectra(statistic=statistic,
-                    robust_sigma=robust_sigma,
-                    verbose=qa['verbose'],
-                    qa_show=qa['show'],
-                    qa_showscale=qa['showscale'],
-                    qa_showblock=qa['showblock'],
-                    qa_write=qa['write'])
+    output3 = combine_spectra(
+        statistic=parms['statistic'],
+        robust_sigma_threshold=parms['robust_sigma_threshold'],
+        verbose=parms['verbose'],
+        qa_show=parms['qa_show'],
+        qa_showscale=parms['qa_showscale'],
+        qa_showblock=parms['qa_showblock'],
+        qa_write=parms['qa_write']
+    )
     
+    # Now build the outputs dictionary
+
+    outputs = {}
+    for key, value in output1.items():
         
-    
+        outputs[key] = [value]
+        
+    for key, value in output2.items():
+            
+        outputs[key] = [value]
+            
+    for key, value in output3.items():
+                
+        outputs[key] = [value]
+
+    return outputs

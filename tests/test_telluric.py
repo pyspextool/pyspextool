@@ -5,6 +5,9 @@ import pytest
 import os
 import glob
 
+# the standard star information is looked up in SIMBAD
+pytestmark = pytest.mark.simbad
+
 
 @pytest.mark.parametrize("setup_name", [
     "spex_prism",
@@ -140,6 +143,7 @@ def test_telluric_precomputed(setup_name, postextraction_setup):
        os.remove(filepath)
     for filepath in corrected_files:
        os.remove(filepath)
+
 
 
 #    [

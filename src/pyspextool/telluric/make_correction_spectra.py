@@ -1,7 +1,9 @@
 from pyspextool import config as setup
-from pyspextool.telluric import config 
+from pyspextool.telluric import config
+import logging
 
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.io.check import check_parameter
+from pyspextool.io import toml
 from pyspextool.telluric.load_standard import load_standard
 from pyspextool.telluric.normalize_line import normalize_line
 from pyspextool.telluric.measure_radialvelocity import measure_radialvelocity
@@ -10,25 +12,27 @@ from pyspextool.telluric.adjust_ews import adjust_ews
 from pyspextool.telluric.make_telluric_spectra import make_telluric_spectra
 from pyspextool.telluric.write_telluric_spectra import write_telluric_spectra
 
-def make_correction_spectra(
-    standard_filename:str,
-    standard_info:list | str | dict,
-    correction_filename:str,
-    correction_type:str='A0 V',
-    output_units:str='W m-2 um-1',
-    write_model_spectra:bool=False,                        
-    verbose:bool=None,
-    qa_show:bool=None,
-    qa_showscale:float=None,
-    qa_showblock:bool=None,
-    qa_write:bool=None):
 
+def make_correction_spectra(
+    standardfile_fullname: str,
+    standard_info: list | str | dict,
+    outputfile_rootname: str,
+    correction_type: str = None,
+    correctedintensity_units: str = None,
+    write_model_spectra: bool = None,
+    skip_adjust_ews: bool = None,
+    verbose: bool = None,
+    qa_show: bool = None,
+    qa_showscale: float = None,
+    qa_showblock: bool = None,
+    qa_write: bool = None,
+):
     """
     To create a "telluric correction" spectra and write a FITS file to disk.
 
     Parameters
     ----------
-    standard_filename : str 
+    standardfile_fullname : str
         The name of the pySpextool FITS file containing the standard star
         spectra.
 
@@ -46,7 +50,7 @@ def make_correction_spectra(
 
         `"id"` : str
             The name of the standard.
-    
+
         `"sptype"` : str
             The standard star spectral type.
 
@@ -55,50 +59,63 @@ def make_correction_spectra(
 
         `"vmag"` : int or float
             The standard star V-band magnitude.
-      
-    correction_filename : str
+
+    outputfile_rootname : str
         The output file name sans the suffix, e.g. 'Wolf359'.
 
-    correction_type : {'A0 V', 'reflectance', 'basic'}
+    correction_type : {'None', 'A0 V', 'reflectance', 'basic'}
         The type of telluric correction requested.
+
+        type = None -> default to the user or package .toml value.
         type = 'A0 V' -> standard correction using an A0 V standard star
         type = 'reflectance' -> ratio the object and standard.
         type = 'basic' -> ratio the object and standard and multiply by a
                Planck function of the appropriate temperature.
-    
-    output_units : {'W m-2 um-1', 'erg s-1 cm-2 A-1', 'W m-2 Hz-1', 
+
+    correctedintensity_units : {None, 'W m-2 um-1', 'erg s-1 cm-2 A-1', 'W m-2 Hz-1',
                     'ergs s-1 cm-2 Hz-1', 'Jy', 'mJy', 'uJy'}
         The flux density units of the output.
 
-        If `correction_type`=True, this has no effect.
-       
-    write_model_spectra : {False, True}
-        Set to True to write the modified Vega model to disk.
+        If None -> default to the user or package .toml value.
+        If `correction_type`=`reflectance`, this has no effect.
+
+    write_model_spectra : {None, False, True}
+        Set to None to default to the user or package .toml value.
+        Set to True to write model spectra to disk.
+        Set to False to not write model spectra to disk.
+
+    skip_adjust_ews : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to adjust EWs.
+        Set to False to not adjust EWs.
 
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
+
     qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to show a QA plot on the screen.
         Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
-
-    qa_showblock : {None, True, False}
-        Set to True to block the screen QA plot.
-        Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
-    
-    qa_showscale : float or int, default=None
-        The scale factor by which to increase or decrease the default size of
-        the plot window.  Set to None to default to setup.state['qa_scale'].    
 
     qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to write a QA plot to disk
         Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
-       
+
+    qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to block the screen QA plot.
+        Set to False to not block the screen QA plot.
+
+    qa_showscale : float or int, default None
+        The scale factor by which to increase or decrease the default size of
+        the plot window.  This does NOT affect plots written
+        to disk.
+
+        Set to None to default to the user or package .toml value.
+
     Returns
     -------
     None
@@ -107,32 +124,38 @@ def make_correction_spectra(
     """
 
     #
-    # Check the parameters and keywords
+    # Do standard checks
     #
 
-    check_parameter('make_correction_spectra', 'standard_filename', 
-                    standard_filename, 'str')
+    # Check the parameters and keywords
+
+    # fmt:off
+
+    check_parameter('make_correction_spectra', 'standardfile_fullname', 
+                    standardfile_fullname, 'str')
 
     check_parameter('make_correction_spectra', 'standard_info', 
                     standard_info, ['str','list','dict'])
         
-    check_parameter('make_correction_spectra', 'correction_filename', 
-                    correction_filename, 'str')
+    check_parameter('make_correction_spectra', 'outputfile_rootname', 
+                    outputfile_rootname, 'str')
 
     check_parameter('make_correction_spectra', 'correction_type', 
-                    correction_type, 'str', 
-                    possible_values=setup.state['telluric_correctiontypes'])
-
+                    correction_type, ['str','NoneType'], 
+                    possible_values=setup.state['telluric_correctiontypes'].append(None))
 
     check_parameter('make_correction_spectra', 'write_model_spectra',
-                    write_model_spectra, 'bool')
-    
-    check_parameter('make_correction_spectra', 'output_units', 
-                    output_units, 'str')
+                    write_model_spectra, ['bool','NoneType'])
+
+    check_parameter('make_correction_spectra', 'correctedintensity_units', 
+                    correctedintensity_units, ['str','NoneType'])
+
+    check_parameter('make_correction_spectra', 'skip_adjust_ews', 
+                    skip_adjust_ews, ['NoneType', 'bool'])
 
     check_parameter('make_correction_spectra', 'verbose', 
                     verbose, ['NoneType', 'bool'])
-    
+
     check_parameter('make_correction_spectra', 'qa_write', 
                     qa_write, ['NoneType', 'bool'])
 
@@ -145,103 +168,126 @@ def make_correction_spectra(
     check_parameter('make_correction_spectra', 'qa_showblock', 
                     qa_showblock, ['NoneType', 'bool'])
 
-    qa = check_qakeywords(
-        verbose=verbose,
-        show=qa_show,
-        showscale=qa_showscale,
-        showblock=qa_showblock,
-        write=qa_write)
+    # fmt:on
+
+    # Check user inputs against defaults
+
+    parms = toml.compare_user2toml(
+        setup.state["toml_parameters"],
+        {"setup.verbose": verbose},
+        {"setup.qa_show": qa_show},
+        {"setup.qa_write": qa_write},
+        {"setup.qa_showscale": qa_showscale},
+        {"setup.qa_showblock": qa_showblock},
+        {"telluric.telluric.correction_type": correction_type},
+        {"telluric.telluric.correctedintensity_units":correctedintensity_units},
+        {"telluric.telluric.write_model_spectra": write_model_spectra},
+        {"telluric.telluric.skip_adjust_ews": skip_adjust_ews},
+    )
+
+    #
+    # Log the process
+    #
+
+    logging.info(" Telluric Correction\n--------------------------\n")
 
     #
     # Load and store the standard spectra
     #
 
     load_standard(
-        standard_filename,
+        standardfile_fullname,
         standard_info,
-        correction_filename,
-        correction_type=correction_type,
-        verbose=qa['verbose'])
+        outputfile_rootname,
+        correction_type=parms["correction_type"],
+        verbose=parms["verbose"],
+    )
 
     #
     # Are we doing a solar system object?
     #
 
-    if config.state['correction_type'] == 'A0V':
+    output = {}
 
+    if config.state["correction_type"] == "A0V":
         # No.  Do we need to deconvolve?
 
-        if config.state['telluric_method'] == 'deconvolution':
-
+        if config.state["telluric_method"] == "deconvolution":
             # Yes.  Prepare line
-                
-            normalize_line(
-                config.state['deconvolution_line_order'],
-                config.state['deconvolution_line'],
-                config.state['resolving_power'],                         
-                config.state['deconvolution_continuum_fit_range'],
-                config.state['deconvolution_line_fit_type'],
-                config.state['deconvolution_continuum_fit_degree'],
-                verbose=qa['verbose'],
-                qa_show=qa['show'],
-                qa_showscale=qa['showscale'],
-                qa_showblock=qa['showblock'],
-                qa_write=qa['write'])
-            
+
+            tmp = normalize_line(
+                verbose=parms["verbose"],
+                qa_show=parms["qa_show"],
+                qa_showscale=parms["qa_showscale"],
+                qa_showblock=parms["qa_showblock"],
+                qa_write=parms["qa_write"],
+            )
+
+            output = output | tmp
+
             # Measure radial velocity
 
-            measure_radialvelocity(
-                verbose=qa['verbose'],
-                qa_show=qa['show'],
-                qa_showscale=qa['showscale'],
-                qa_showblock=qa['showblock'],
-                qa_write=qa['write'])
+            tmp = measure_radialvelocity(
+                verbose=parms["verbose"],
+                qa_show=parms["qa_show"],
+                qa_showscale=parms["qa_showscale"],
+                qa_showblock=parms["qa_showblock"],
+                qa_write=parms["qa_write"],
+            )
+
+            output = output | tmp
 
         #
         # Build the kernel
         #
 
-        make_kernel(
-            verbose=qa['verbose'],
-            qa_show=qa['show'],
-            qa_showscale=qa['showscale'],
-            qa_showblock=qa['showblock'],
-            qa_write=qa['write'])
+        tmp = make_kernel(
+            verbose=parms["verbose"],
+            qa_show=parms["qa_show"],
+            qa_showscale=parms["qa_showscale"],
+            qa_showblock=parms["qa_showblock"],
+            qa_write=parms["qa_write"],
+        )
+
+        output = output | tmp
 
         #
         # Get EW scales
         #
 
-        adjust_ews(
-            verbose=qa['verbose'],
-            qa_show=qa['show'],
-            qa_showscale=qa['showscale'],
-            qa_showblock=qa['showblock'],
-            qa_write=qa['write'])
-        
+        if parms["skip_adjust_ews"] is False:
+            tmp = adjust_ews(
+                verbose=parms["verbose"],
+                qa_show=parms["qa_show"],
+                qa_showscale=parms["qa_showscale"],
+                qa_showblock=parms["qa_showblock"],
+                qa_write=parms["qa_write"],
+            )
+
+            output = output | tmp
+
     #
     # Make the telluric correction spectra
-    # 
+    #
 
-    make_telluric_spectra(
-        intensity_unit=output_units,
-        verbose=qa['verbose'])
-
+    tmp = make_telluric_spectra(
+        correctedintensity_units=parms['correctedintensity_units'], 
+        verbose=parms["verbose"],
+    )
+    
     #
     # Write the results to disk
     #
 
-    write_telluric_spectra(
-        write_model_spectra=write_model_spectra,
-        verbose=qa['verbose'],
-        qa_show=qa['show'],
-        qa_showscale=qa['showscale'],
-        qa_showblock=qa['showblock'],
-        qa_write=qa['write'])
+    tmp = write_telluric_spectra(
+        write_model_spectra=parms["write_model_spectra"],
+        verbose=parms["verbose"],
+        qa_show=parms["qa_show"],
+        qa_showscale=parms["qa_showscale"],
+        qa_showblock=parms["qa_showblock"],
+        qa_write=parms["qa_write"],
+    )
 
+    output = output | tmp
 
-
-
-    
-
-
+    return output
