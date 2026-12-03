@@ -2,12 +2,13 @@ from os.path import basename, join
 import logging
 import numpy as np
 from datetime import date, datetime
+from astropy.coordinates import Angle
 from astropy.io import fits
 import astropy.units as u
 from specutils import Spectrum1D
 import matplotlib.pyplot as plt
 from astropy.table import Table, vstack
-from pyspextool.io.read_spectra_fits import read_spectra_fits
+from pyspextool.io.read import read_spectra_fits
 from pyspextool import utils
 
 __all__ = ["convert_to_fits", "spectrum_isplottable"]
@@ -84,16 +85,17 @@ def spectrum_isplottable(spectrum_path, raise_error=True, show_plot=False):
     return True
 
 
-def convert_to_fits(input_file, output_path="."):
+def convert_to_fits(input_file, output_path=".", irsa=True):
     """
     Convert a pyspextool file to a specutils compatibile FITS file
-    TODO: write tests
     TODO: think about header keywords and Spectrum DM 1.2
 
     Parameters
     ----------
     input_file : str
     output_path : str
+    irsa : bool, optional
+        Append ``_IRSA`` to the output filename (default: True).
 
     Returns
     -------
@@ -129,7 +131,8 @@ def convert_to_fits(input_file, output_path="."):
     # Write the MEF with the header and the data
     spectrum_mef = fits.HDUList([hdu0, hdu1])  # hdu0 is header and hdu1 is data
 
-    fits_filename = f"{object_name}_{obs_date}.fits"
+    suffix = "_IRSA" if irsa else ""
+    fits_filename = f"{object_name}_{obs_date}{suffix}.fits"
     fits_path = join(output_path, fits_filename)
     spectrum_mef.writeto(fits_path, overwrite=True, output_verify="exception")
     # TODO: think about overwrite
@@ -207,6 +210,16 @@ def make_table_of_spectra(spectra, header):
 
 
 def do_header_things(header, input_file):
+    header = header.copy()
+
+    for key, unit in (("RA", u.hourangle), ("DEC", u.deg)):
+        if key in header and str(header[key]).strip().lower() not in ("", "nan"):
+            header[key] = (Angle(header[key], unit=unit).degree,
+                           f"{key} in decimal degrees")
+
+    if "INSTR" in header:
+        header["INSTRUME"] = (header["INSTR"], "Instrument")
+
     # Dealing with the primary header HDU0
     header["HISTORY"] = (
         f"Converted {basename(input_file)} using pyspextool.io.convert_to_fits"
