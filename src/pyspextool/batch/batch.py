@@ -149,6 +149,9 @@ BATCH_PARAMETERS = {
 	'RENAME': True,
 	'PAUSE': False,
 	'OVERWRITE': False,
+	'STD_MAX_DAIRMASS': 0.1,
+	'STD_MAX_DT_HR': 2.,
+	'STD_MAX_SEP_DEG': 20.,
 }
 
 EXTRACTION_NODS = ['A-B','A','A-SKY']
@@ -1911,6 +1914,11 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 	obsd = {}
 	for k in list(TARGET_PARAMETERS_REQUIRED.keys()): obsd[k] = []
+	match_notes = []
+	max_limits = {}
+	for k,d in [('STD_MAX_DAIRMASS',0.1),('STD_MAX_DT_HR',2.),('STD_MAX_SEP_DEG',20.)]:
+		try: max_limits[k] = float(driver_param[k])
+		except (KeyError,TypeError,ValueError): max_limits[k] = d
 	for m in srcmodes:
 		dps = dpc[dpc['MODE']==m]
 		dpstds = dps[dps['TARGET_TYPE']=='standard']
@@ -2001,6 +2009,22 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					dpstdx.reset_index(inplace=True)
 					obsd['STD_NAME'].append(dpstdx['TARGET_NAME'].iloc[0])
 					obsd['STD_SPT'].append(dpstdx['LIT_SPT'].iloc[0])
+
+# report quality of the standard match and flag poor matches
+					dam = float(dpstdx['AIRMASS'].iloc[0])-np.nanmedian(am)
+					dthr = (float(dpstdx['MJD'].iloc[0])-np.nanmedian(mjd))*24.
+					dsep = src_coord.separation(SkyCoord(str(dpstdx['RA'].iloc[0]).replace('+','')+' '+str(dpstdx['DEC'].iloc[0]),unit=(u.hourangle, u.deg))).to(u.degree).value
+					flags = []
+					if np.abs(dam)>max_limits['STD_MAX_DAIRMASS']: flags.append('dAM {:+.2f} > {:.2f}'.format(dam,max_limits['STD_MAX_DAIRMASS']))
+					if np.abs(dthr)>max_limits['STD_MAX_DT_HR']: flags.append('dt {:+.1f} hr > {:.1f} hr'.format(dthr,max_limits['STD_MAX_DT_HR']))
+					if dsep>max_limits['STD_MAX_SEP_DEG']: flags.append('sep {:.1f} deg > {:.1f} deg'.format(dsep,max_limits['STD_MAX_SEP_DEG']))
+					if 'SLIT' in list(dpstdx.columns) and 'SLIT' in list(dpsrc.columns):
+						if str(dpstdx['SLIT'].iloc[0])!=str(dpsrc['SLIT'].iloc[0]): flags.append('slit {} != {}'.format(dpstdx['SLIT'].iloc[0],dpsrc['SLIT'].iloc[0]))
+					note = '{} ({}) <- {} ({}): dAM={:+.2f} dt={:+.1f} hr sep={:.1f} deg'.format(n,m,dpstdx['TARGET_NAME'].iloc[0],obsd['STD_FILES'][-1],dam,dthr,dsep)
+					if len(flags)>0:
+						note += ' ** POOR MATCH: '+'; '.join(flags)
+						logger.warning(' Poor standard match for {}: {}'.format(n,'; '.join(flags)))
+					match_notes.append(note)
 #					obsd['DIFF_AIRMASS'].append('{:.2f}'.format(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am)))
 	# 					dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 	# 					dpstdx.reset_index(inplace=True)
@@ -2021,6 +2045,11 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	# #				print(line)
 	dp = pd.DataFrame.from_dict(obsd)
 	f.write('#\b'+dp.to_string(index=False)[1:]+'\n')
+
+# standard match diagnostics
+	if len(match_notes)>0:
+		f.write('\n# Standard match diagnostics (standard - target)\n')
+		for x in match_notes: f.write('# '+x+'\n')
 
 # all other options
 		# if len(extraction_options)>0:
