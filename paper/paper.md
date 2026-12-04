@@ -47,6 +47,10 @@ bibliography: paper.bib
 
 # Summary
 
+pySpextool is a python-based data reduction package designed to reduce data obtained
+with SpeX, a medium-resolution 0.8-5.5 $μ$m.  It heritage comes from the heavily 
+used Interactive Data Language (IDL) Spextool package `[@2004PASP..116..362C]`
+
 <!--
 The forces on stars, galaxies, and dark matter under external gravitational
 fields lead to the dynamical evolution of structures in the universe. The orbits
