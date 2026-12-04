@@ -1835,46 +1835,32 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		return
 
 # standard sequences - separate by mode
-	std_sets_set=[]
+	std_blocks=[]
 	for m in srcmodes:
-		dps = dpc[dpc['MODE']==m]
+		dps = dpc[(dpc['MODE']==m) & (dpc['TARGET_TYPE']=='standard')]
 		for n in snames:
 			dpx = dps[dps['TARGET_NAME']==n]
 			if len(dpx)>0:
-				dpx.reset_index(inplace=True)
-				fnum = np.array(dpx['FILE NUMBER'])
-# PROBLEM HERE WHEN THERE IS ONLY 2 STANDARDS - FIGURE OUT A DIFFERENT CONSTRAINT			
-				if len(fnum)==2: std_sets_set.append('{:.0f}-{:.0f}'.format(np.min(fnum),np.max(fnum)))
-				elif len(fnum)>2:
-					calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
-					calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
-					for i in range(len(calf1)): 
-						if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f}'.format(calf1[i],calf2[i]))
-				else: pass
-	std_sets_set.sort()
-#	print(std_sets_set)
-	std_sets = ''
-	for x in std_sets_set: std_sets+=','+x
-	std_sets = std_sets[1:]
-#	print(std_sets)
-#	print(numberList(std_sets))
+				fnum = np.sort(np.array(dpx['FILE NUMBER']))
+				for block in np.split(fnum, np.where(np.diff(fnum)>1)[0]+1):
+					if len(block)>1:
+						std_blocks.append((m,n,'{:.0f}-{:.0f}'.format(block[0],block[-1])))
+	std_blocks.sort(key=lambda x: x[2])
 
 # output all of the standards
 	f.write('\n# Standard star observations\n')
 	obsd = {}
 	for k in list(STANDARD_PARAMETERS_REQUIRED.keys()): obsd[k] = []
-	# for st in std_sets_set:
-	# 	fnum = std_sets_set.split(',')[0]).split('-')
-
 	for m in srcmodes:
-		dps = dpc[dpc['MODE']==m]
+		dps = dpc[(dpc['MODE']==m) & (dpc['TARGET_TYPE']=='standard')]
 		for n in snames:
-			dpstd = dps[dps['TARGET_NAME']==n]
-			if len(dpstd)>1:
+			for _, _, files in [block for block in std_blocks if block[0]==m and block[1]==n]:
+				first, last = [int(x) for x in files.split('-')]
+				dpstd = dps[(dps['TARGET_NAME']==n) & (dps['FILE NUMBER']>=first) & (dps['FILE NUMBER']<=last)].copy()
 				dpstd.reset_index(inplace=True)
 				obsd['MODE'].append(str(m))
 				obsd['NAME'].append(str(n))
-				obsd['FILES'].append(numberList(np.array(dpstd['FILE NUMBER'])))
+				obsd['FILES'].append(files)
 				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
 				for k in ['SLIT','FIX-MOVE','PREFIX']: 
 					if k in list(dpstd.columns): obsd[k].append(str(dpstd[k].iloc[0]))
@@ -1890,7 +1876,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				dpcals = dpcal[dpcal['MODE']==m]
 				dpcals.reset_index(inplace=True)
 				if len(dpcals)==0: 
-					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpstd['MODE'].iloc[i]))
+					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(m))
 					cs = cal_sets.split(',')[0]
 				else:
 					cnum = np.array(dpcals['FILE NUMBER'])
@@ -1915,6 +1901,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		dps = dpc[dpc['MODE']==m]
 		dpstds = dps[dps['TARGET_TYPE']=='standard']
 		dpstds.reset_index(inplace=True)
+		ssets = [block[2] for block in std_blocks if block[0]==m]
 		for n in tnames:
 			dpsrc = dps[dps['TARGET_NAME']==n]
 			if len(dpsrc)>0:
@@ -1948,7 +1935,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				obsd['WAVECAL_FILE'].append('wavecal{}.fits'.format(cs))
 
 # any standards?
-				if len(dpstds)==0: 
+				if len(ssets)==0:
 					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					obsd['STD_NAME'].append('UNKOWN')
 					obsd['STD_SPT'].append('UNKOWN')
@@ -1956,7 +1943,6 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 #					obsd['DIFF_AIRMASS'].append(0.)
 # assign flux stds based on closest in airmass (0.2), time (2 hr) and position (10 degree) for first std in set
 				else:
-					ssets = std_sets.split(',')
 					sfnum = [int(x.split('-')[0]) for x in ssets]
 					diff = []
 					for fn in sfnum:
@@ -1991,13 +1977,8 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					# 		src_coord.separation(SkyCoord(str(dpstdx.loc[0,'RA']).replace('+','')+' '+str(dpstdx.loc[0,'DEC']),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
 					# fn = stdf1[np.argmin(diff)]
 					# w = [x.split('-')[0]==str(fn) for x in ssets]
-					if len(ssets[w])==0:
-						logger.warning(' Problem matching standard in file {:.0f} to standard sets {}\nCheck your log'.format(fn,std_sets))
-						obsd['STD_FILES'].append(ssets[0])
-						dpstdx = dpstds[dpstds['FILE NUMBER']==int(stdf1[0])]
-					else: 
-						obsd['STD_FILES'].append(ssets[w][0])
-						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
+					obsd['STD_FILES'].append(ssets[w][0])
+					dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
 					dpstdx.reset_index(inplace=True)
 					obsd['STD_NAME'].append(dpstdx['TARGET_NAME'].iloc[0])
 					obsd['STD_SPT'].append(dpstdx['LIT_SPT'].iloc[0])
@@ -3511,4 +3492,3 @@ if __name__ == '__main__':
 		logger.info('\nReducing spectra')
 		batchReduce(par)
 		logger.info('\nReduction complete: processed files are in {}'.format(sys.argv[3]))
-
