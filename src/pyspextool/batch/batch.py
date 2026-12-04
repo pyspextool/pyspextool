@@ -1852,12 +1852,6 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 						if calf1[i]!=calf2[i]: std_sets_set.append('{:.0f}-{:.0f}'.format(calf1[i],calf2[i]))
 				else: pass
 	std_sets_set.sort()
-#	print(std_sets_set)
-	std_sets = ''
-	for x in std_sets_set: std_sets+=','+x
-	std_sets = std_sets[1:]
-#	print(std_sets)
-#	print(numberList(std_sets))
 
 # output all of the standards
 	f.write('\n# Standard star observations\n')
@@ -1915,6 +1909,10 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		dps = dpc[dpc['MODE']==m]
 		dpstds = dps[dps['TARGET_TYPE']=='standard']
 		dpstds.reset_index(inplace=True)
+		standard_sets = []
+		for sset in std_sets_set:
+			dpstdx = dpstds[dpstds['FILE NUMBER']==int(sset.split('-')[0])]
+			if len(dpstdx)>0: standard_sets.append((sset, dpstdx))
 		for n in tnames:
 			dpsrc = dps[dps['TARGET_NAME']==n]
 			if len(dpsrc)>0:
@@ -1948,57 +1946,22 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 				obsd['WAVECAL_FILE'].append('wavecal{}.fits'.format(cs))
 
 # any standards?
-				if len(dpstds)==0: 
-					if verbose==True: logging.warning(' No flux standard files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
+				if len(standard_sets)==0:
+					if verbose==True: logger.warning(' No usable flux standard sets associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					obsd['STD_NAME'].append('UNKOWN')
 					obsd['STD_SPT'].append('UNKOWN')
 					obsd['STD_FILES'].append('UNKOWN')
 #					obsd['DIFF_AIRMASS'].append(0.)
 # assign flux stds based on closest in airmass (0.2), time (2 hr) and position (10 degree) for first std in set
 				else:
-					ssets = std_sets.split(',')
-					sfnum = [int(x.split('-')[0]) for x in ssets]
 					diff = []
-					for fn in sfnum:
-						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
-						if len(dpstdx)>0:
-							dpstdx.reset_index(inplace=True)
-							diff.append(\
-								np.abs(float(dpstdx['AIRMASS'].iloc[0])-np.nanmedian(am))/0.2+\
-								np.abs(float(dpstdx['MJD'].iloc[0])-np.nanmedian(mjd))*12.+\
-								src_coord.separation(SkyCoord(str(dpstdx['RA'].iloc[0]).replace('+','')+' '+str(dpstdx['DEC'].iloc[0]),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
-						else: diff.append(1.e9)
-					fn = sfnum[np.argmin(diff)]
-					w = [x.split('-')[0]==str(fn) for x in ssets]
-					ssets = np.array(ssets)
-					# fnum = np.array(dpstds['FILE NUMBER'])
-					# calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
-					# ssets = np.array(std_sets.split(','))
-					# fnum = np.array(dpstds['FILE NUMBER'])
-					# stdf1 = np.array(fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)])
-					# if len(stdf1)==0: stdf1 = [fnum[0]]
-	#				print(stdf1)
-	#				calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
-					# 
-					# stdf1 = [x.split('-')[0] for x in ssets]
-					# diff = []
-					# for fn in stdf1:
-					# 	dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
-					# 	dpstdx.reset_index(inplace=True)
-					# 	diff.append(\
-					# 		np.abs(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am))/0.2+\
-					# 		np.abs(float(dpstdx.loc[0,'MJD'])-np.nanmedian(mjd))*12.+\
-					# 		src_coord.separation(SkyCoord(str(dpstdx.loc[0,'RA']).replace('+','')+' '+str(dpstdx.loc[0,'DEC']),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
-					# fn = stdf1[np.argmin(diff)]
-					# w = [x.split('-')[0]==str(fn) for x in ssets]
-					if len(ssets[w])==0:
-						logger.warning(' Problem matching standard in file {:.0f} to standard sets {}\nCheck your log'.format(fn,std_sets))
-						obsd['STD_FILES'].append(ssets[0])
-						dpstdx = dpstds[dpstds['FILE NUMBER']==int(stdf1[0])]
-					else: 
-						obsd['STD_FILES'].append(ssets[w][0])
-						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
-					dpstdx.reset_index(inplace=True)
+					for sset, dpstdx in standard_sets:
+						diff.append(\
+							np.abs(float(dpstdx['AIRMASS'].iloc[0])-np.nanmedian(am))/0.2+\
+							np.abs(float(dpstdx['MJD'].iloc[0])-np.nanmedian(mjd))*12.+\
+							src_coord.separation(SkyCoord(str(dpstdx['RA'].iloc[0]).replace('+','')+' '+str(dpstdx['DEC'].iloc[0]),unit=(u.hourangle, u.deg))).to(u.degree).value/10.)
+					sset, dpstdx = standard_sets[np.argmin(diff)]
+					obsd['STD_FILES'].append(sset)
 					obsd['STD_NAME'].append(dpstdx['TARGET_NAME'].iloc[0])
 					obsd['STD_SPT'].append(dpstdx['LIT_SPT'].iloc[0])
 #					obsd['DIFF_AIRMASS'].append('{:.2f}'.format(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(am)))
@@ -3511,4 +3474,3 @@ if __name__ == '__main__':
 		logger.info('\nReducing spectra')
 		batchReduce(par)
 		logger.info('\nReduction complete: processed files are in {}'.format(sys.argv[3]))
-
