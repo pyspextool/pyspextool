@@ -164,7 +164,7 @@ def write_telluric_spectra(
 
         hdrinfo["XUNITS"] = std_hdrinfo["XUNITS"]
         hdrinfo["YUNITS"] = std_hdrinfo["YUNITS"]
-        hdrinfo["YUNITS"][0] = config.state["intensity_unit"]
+        hdrinfo["YUNITS"][0] = config.state["correctedintensity_units"]
         hdrinfo["LXUNITS"] = std_hdrinfo["LXUNITS"]
         hdrinfo["LYUNITS"] = std_hdrinfo["LYUNITS"]
         hdrinfo["LYUNITS"][0] = latex[0]
