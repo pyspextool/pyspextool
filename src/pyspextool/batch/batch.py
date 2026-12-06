@@ -102,7 +102,7 @@ HEADER_DATA={
 	'UT_DATE': ['DATE_OBS'],
 	'UT_TIME': ['TIME_OBS'],
 #	'MJD': ['MJD_OBS'],
-	'TARGET_NAME': ['OBJECT','TCS_OBJ'],
+	'NAME': ['OBJECT','TCS_OBJ'],
 	'RA': ['RA','TCS_RA'],
 	'DEC': ['DEC','TCS_DEC'],
 	'HA': ['HA','TCS_HA'],
@@ -116,13 +116,13 @@ HEADER_DATA={
 	'PARALLACTIC': ['TCS_PA'],
 	'PROGRAM': ['PROG_ID'],
 	'OBSERVER': ['OBSERVER'],
-	'TARGET_TYPE': ['DATATYPE'],
+	'TYPE': ['DATATYPE'],
 }
 
 # these are default parameters for generating the log
 LOG_PARAMETERS = {
 	'FILENAME': 'log.csv',
-	'COLUMNS' : ['FILE','NOD','TARGET_NAME','TARGET_TYPE','FIX-MOVE','PS-EX','RA','DEC','SHORTNAME',\
+	'COLUMNS' : ['FILE','NOD','NAME','TYPE','FIX-MOVE','PS-EX','RA','DEC','SHORTNAME',\
 		'UT_DATE','UT_TIME','MJD','AIRMASS','INTEGRATION','COADDS','INSTRUMENT','SLIT','MODE','PROGRAM','OBSERVER',\
 		'LIT_SEP','LIT_NAME','LIT_SPT','LIT_BMAG','LIT_VMAG','LIT_JMAG','LIT_HMAG','LIT_KMAG'],
 	'HTML_TEMPLATE_FILE' : os.path.join(DIR,'log_template.html'),
@@ -927,7 +927,7 @@ def processFolder(folder,verbose=False):
 	for k in list(hpar.keys()): dp[k] = hpar[k]
 
 # BEAM --> NOD
-	dp.rename(columns={'BEAM','NOD'},inplace=True)
+	if 'BEAM' in list(dp.columns): dp.rename(columns={'BEAM':'NOD'},inplace=True)
 
 # update some of the mode names
 	dp['MODE'] = ['SXD' if 'SHORTXD' in x.upper() else x for x in dp['MODE']]
@@ -1733,7 +1733,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	for x in ['INSTRUMENT','UT_DATE','OBSERVER','PROGRAM']:
 		driver_param[x] = dpc[x].iloc[0]
 
-# some naming swap outs
+# some naming swap outs based on old stuff
 	for x in ['TARGET_NAME','TARGET_TYPE']:
 		if x in list(dpc.columns): dpc.rename(columns={x:x.split('_')[-1]},inplace=True)
 
