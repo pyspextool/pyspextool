@@ -8,6 +8,7 @@ from pyspextool.io.check import check_parameter
 from pyspextool.io import toml
 from pyspextool.io.apertures_to_array import apertures_to_array
 from pyspextool.plot.plot_spectra import plot_spectra
+from pyspextool.pyspextoolerror import pySpextoolError
 
 logger = logging.getLogger("pyspextool")
 

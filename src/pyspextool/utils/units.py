@@ -70,7 +70,7 @@ def convert_fluxdensity(wavelength:npt.ArrayLike,
 
     if input_wunit == 'A':
 
-        twavelength =wavelegth /1e4
+        twavelength =wavelength /1e4
 
     elif input_wunit == 'nm':
 
@@ -254,7 +254,7 @@ def convert_wavelength(wavelength, input_unit, output_unit):
 
     if input_unit == 'nm':
 
-        twavelength =wavelegth * 10
+        twavelength =wavelength * 10
 
     elif input_unit == 'um':
 

@@ -925,7 +925,7 @@ def find_lines_1dxd(
             
             m2 = np.sum((x[zline]-m1)**2*(y[zline]-med)) / np.sum(y[zline]-med)
 
-            f = interp1d(x[zline],y[zline])
+            f = scipy.interpolate.interp1d(x[zline],y[zline])
             inten = f(m1)
 
             line_xpos[i] = m1            

@@ -256,8 +256,8 @@ def normalize_line(
             plot_title=title
         )
         
-        pl.show(block=qa['showblock'])
-        if qa['showblock'] is False:
+        pl.show(block=parms['qa_showblock'])
+        if parms['qa_showblock'] is False:
 
             pl.pause(1)
         

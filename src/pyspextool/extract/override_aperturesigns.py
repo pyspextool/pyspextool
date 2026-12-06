@@ -1,7 +1,7 @@
 import numpy as np
 import logging
 
-from pyspextool.extract import config
+from pyspextool.extract import config as setup
 from pyspextool.io.check import check_parameter
 from pyspextool.io import toml
 from pyspextool.pyspextoolerror import pySpextoolError
@@ -52,7 +52,7 @@ def override_aperturesigns(
     # extracted.
     #
 
-    naps = len(config.state['average_aperturesigns'])
+    naps = len(setup.state['average_aperturesigns'])
     user_naps = len(aperture_signs.split(','))
 
     # Does the request have the same number?
@@ -80,7 +80,7 @@ def override_aperturesigns(
 
     # Update the state variable
 
-    config.state['average_aperturesigns'] = aperture_signs
+    setup.state['average_aperturesigns'] = aperture_signs
 
     # Return the value for possible testing
 

@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 import os
 import pandas as pd
 from pathlib import Path
+import shutil
 import sys
 
 from pyspextool.batch import batch, qa
@@ -206,6 +207,8 @@ class runBatch():
 					if batch.BATCH_PARAMETERS[x] != '':
 						if os.path.exists(os.path.join(folders[-1],batch.BATCH_PARAMETERS[x]))==False:
 							os.mkdir(os.path.join(folders[-1],batch.BATCH_PARAMETERS[x]))
+			if os.path.exists(os.path.join(folders[-1],batch.QA_PARAMETERS['CSS_FILE']))==False:
+				shutil.copy2(batch.QA_PARAMETERS['CSS_FILE'],folders[-1])
 
 # check folders 
 #		folders = [os.path.abspath(f) for f in folders]

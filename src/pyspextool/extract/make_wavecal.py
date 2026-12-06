@@ -933,7 +933,7 @@ def _make_wavecal_image(
             'calibration To proceed without doing so, '+\
             "set the `ignore_saturation_error` keyword to True."
 
-        if parms['ignore_saturation_error'] is False:
+        if ignore_saturation_error is False:
             
             raise pySpextoolError(message)
 
