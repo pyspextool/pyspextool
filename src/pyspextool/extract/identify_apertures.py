@@ -90,7 +90,7 @@ def identify_apertures(
 
     Returns
     -------
-    dict
+    outputs
         `"identify_apertures_qafile_profiles_fullpath"` : str, default None
             The fullpath to the profile QA plot.
 
@@ -201,11 +201,11 @@ def identify_apertures(
 
         # We need to get the S/N limit
 
-        dict = {'method':'stdA-B','value':parms['snr_threshold']}
+        outputs = {'method':'stdA-B','value':parms['snr_threshold']}
 
     elif parms['method_info'][0] == 'auto':
 
-        dict = {
+        outputs = {
             'method':parms['method_info'][0], 
             'value':parms['method_info'][1]
         }
@@ -213,19 +213,19 @@ def identify_apertures(
     elif  parms['method_info'][0] == 'guess':
 
         method = 'guess'
-        dict = {'method':parms['method_info'][0],
+        outputs = {'method':parms['method_info'][0],
                 'value':np.tile(parms['method_info'][1], (norders, 1))}
 
     elif parms['method_info'][0] == 'fixed':
 
-        dict = {'method':parms['method_info'][0],
+        outputs = {'method':parms['method_info'][0],
                 'value':np.tile(parms['method_info'][1], (norders, 1))}
         
     # Do the search for peaks
 
     results = find_peaks(
         extract.state['profiles'],
-        dict,
+        outputs,
         fwhm=parms['typical_seeing'],
         ybuffer=parms['ybuffer'])
 
@@ -245,7 +245,7 @@ def identify_apertures(
     average_aperturesigns = results[0]
     label_aperturesigns = results[1]
 
-    extract.state['aperture_type'] = dict['method']
+    extract.state['aperture_type'] = outputs['method']
     extract.state['aperture_positions'] = aperture_positions
     extract.state['aperture_signs'] = aperture_signs
     extract.state['average_aperturesigns'] = average_aperturesigns

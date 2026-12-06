@@ -431,18 +431,37 @@ def makeQApage(
 				indexinfo = {'nint': setup.state['nint'], 'prefix': driver['TARGETS']['PREFIX'][fcntr],'suffix': '', 'extension': '.fits'}
 				filenames = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder), filenums[x], indexinfo=indexinfo,exist=False)
 				for file in filenames:
+					title=''
 					ptxt=copy.deepcopy(double_text)
-					for i,yyy in enumerate(['image','profiles']):
-						imfile = glob.glob(file.replace('.fits','*_{}{}'.format(yyy,qa_parameters['PLOT_TYPE'])))
-#						print(file.replace('.fits','*_{}{}'.format(yyy,qa_parameters['PLOT_TYPE'])),imfile)
-						if len(imfile)>0: 
-							ptxt=ptxt.replace('[IMAGE{:.0f}]'.format(i+1),os.path.join(image_folder,os.path.basename(imfile[0])))
-							ptxt=ptxt.replace('[IMAGE_NAME{:.0f}]'.format(i+1),yyy)
-							cnt+=0.5
-							if int(cnt)>0 and np.mod(int(cnt),qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
+# trace or image					
+					imfile = glob.glob(file.replace('.fits','*_trace{}'.format(qa_parameters['PLOT_TYPE'])))
+					if len(imfile)==0: imfile = glob.glob(file.replace('.fits','*_image{}'.format(qa_parameters['PLOT_TYPE'])))
+					if len(imfile)>0: 
+						title = os.path.basename(imfile[0].replace(driver['TARGETS']['PREFIX'][fcntr],'').replace('.fits',''))
+						ptxt=ptxt.replace('[IMAGE1]',os.path.join(image_folder,os.path.basename(imfile[0])))
+						ptxt=ptxt.replace('[IMAGE_NAME1]','image')
+						cnt+=0.5
+# extracted profiles or profiles					
+					imfile = glob.glob(file.replace('.fits','*_extractedprofiles{}'.format(qa_parameters['PLOT_TYPE'])))
+					if len(imfile)==0: imfile = glob.glob(file.replace('.fits','*_profiles{}'.format(qa_parameters['PLOT_TYPE'])))
+					if len(imfile)>0: 
+						ptxt=ptxt.replace('[IMAGE2]',os.path.join(image_folder,os.path.basename(imfile[0])))
+						ptxt=ptxt.replace('[IMAGE_NAME2]','profiles')
+						cnt+=0.5
+# this spacing isn't quite working out
+					if int(cnt)>0 and np.mod(int(cnt),qa_parameters['NIMAGES'])==0: 
+						ptxt+=' </tr>\n <tr> \n'
+						cnt=0
+# 					for i,yyy in enumerate(['image','profiles']):
+# 						imfile = glob.glob(file.replace('.fits','*_{}{}'.format(yyy,qa_parameters['PLOT_TYPE'])))
+# 						if len(imfile)>0: 
+# 							ptxt=ptxt.replace('[IMAGE{:.0f}]'.format(i+1),os.path.join(image_folder,os.path.basename(imfile[0])))
+# 							ptxt=ptxt.replace('[IMAGE_NAME{:.0f}]'.format(i+1),yyy)
+# 							cnt+=0.5
+# 						if int(cnt)>0 and np.mod(int(cnt),qa_parameters['NIMAGES'])==0: ptxt+=' </tr>\n <tr> \n'
 					if len(ptxt)!=len(double_text):
 							ptxt=ptxt.replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-							ptxt=ptxt.replace('[TITLE]',os.path.basename(imfile[0]).replace(driver['TARGETS']['PREFIX'][fcntr],'').replace('.fits',''))
+							ptxt=ptxt.replace('[TITLE]',title)
 							ptxt0+=ptxt
 				if len(ptxt0)>len(qa_parameters['HTML_TABLE_HEAD']):
 					ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
@@ -473,7 +492,7 @@ def makeQApage(
 					ptxt0+=copy.deepcopy(qa_parameters['HTML_TABLE_TAIL'])
 					stxt = stxt.replace('[{}_SPECTRA_FILES]'.format(x),ptxt0)
 
-# add in combined & calibrated files
+# combined & calibrated files
 				ptxt0 = copy.deepcopy(qa_parameters['HTML_TABLE_HEAD'])
 				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}_scaled{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsets[x],qa_parameters['PLOT_TYPE'])))
 				if len(imfiles)>0:

@@ -12,6 +12,7 @@ from pyspextool.extract.core import make_1d_profile
 logger = logging.getLogger("pyspextool")
 
 def make_profiles(
+    robust_sigma_threshold:int | float=None,
     verbose: bool = None,
     qa_show: bool = None,
     qa_showscale: float | int = None,
@@ -23,6 +24,17 @@ def make_profiles(
 
     Parameters
     ----------
+    robust_sigma_threshold : float or int, default=8
+        The sigma threshold of a robust statistic.   Values are identified as
+        outliers if
+
+        |x_i - x_med|/MAD > robust_sigma,
+
+        where x_i is the ith data point, x_med is the median of the data, and 
+        MAD is the median absolute deviattion given by,
+
+        1.482*medianm(|x_i-x_med|).
+
     verbose : {None, True, False}
         Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
@@ -73,6 +85,9 @@ def make_profiles(
         # Check the parameters
         
         # fmt: off
+
+        check_parameter('make_profiles', 'robust_sigma_threshold', 
+                        robust_sigma_threshold, ['NoneType', 'int', 'float'])
         
         check_parameter('make_profiles', 'verbose', 
                         verbose, ['NoneType', 'bool'])
@@ -95,6 +110,7 @@ def make_profiles(
 
         parms = toml.compare_user2toml(
             setup.state["toml_parameters"],
+            {"extract.make_profiles.robust_sigma_threshold": robust_sigma_threshold},
             {"setup.verbose": verbose},
             {"setup.qa_write": qa_write},
             {"setup.qa_show": qa_show},
@@ -126,7 +142,10 @@ def make_profiles(
     for i in range(extract.state["norders"]):
         # Create the profile
 
-        result = make_1d_profile(extract.state["rectorders"][i])
+        result = make_1d_profile(
+            extract.state["rectorders"][i],
+            robust_sigma_threshold=parms['robust_sigma_threshold']
+            )
 
         angles = result[0]
         profile = result[1]

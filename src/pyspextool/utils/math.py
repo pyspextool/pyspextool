@@ -188,7 +188,7 @@ def combine_flag_stack(
 
 def find_outliers(
     data:npt.ArrayLike, 
-    thresh:float, 
+    robust_sigma_threshold:float, 
     leave_nans:bool=True, 
     silent:bool=False):
 
@@ -200,7 +200,7 @@ def find_outliers(
     data : ndarray
         A array of data with potential outliers and possibly NaNs.  
 
-    thresh : int or float
+    robust_sigma_threshold : int or float
         The value over which data is identified as an outlier (see Notes).
 
     leave_nans : {True, False} optional
@@ -222,7 +222,7 @@ def find_outliers(
     Computes the median and median absolute deviation
     mad=median(abs(median-data))
     of the data excluding NaNs and identifies pixels as outliers if 
-    abs( (data-med)/mad ) > thresh).
+    abs( (data-med)/mad ) > robust_sigma_threshold).
 
     Examples
     --------
@@ -252,8 +252,8 @@ def find_outliers(
     check_parameter('find_outliers', 'data', 
                     data, 'ndarray')
 
-    check_parameter('find_outliers', 'thresh', 
-                    thresh, ['int', 'float'])
+    check_parameter('find_outliers', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['int', 'float'])
 
     check_parameter('find_outliers', 'silent', 
                     silent, 'bool')        
@@ -304,7 +304,7 @@ def find_outliers(
 
     # Now do the real search
 
-    z = np.where(np.abs( (data-med)/mad ) > thresh)
+    z = np.where(np.abs( (data-med)/mad ) > robust_sigma_threshold)
     mask[z] = 0
 
     if leave_nans is True:
@@ -321,7 +321,7 @@ def mean_data_stack(
     data:npt.ArrayLike,
     weights:npt.ArrayLike=None,
     goodbad:npt.ArrayLike=None,
-    robust:float=None,
+    robust_sigma_threshold:float=None,
     stderr:bool=True):
 
     """
@@ -342,7 +342,7 @@ def mean_data_stack(
         an int mask array with the same shape as `data`.  
         0 = bad, 1=good
 
-    robust : float, optional
+    robust_sigma_threshold : float, optional
         The threshold for identifying outliers.  See find_outliers.
 
     stderr : {True, False}
@@ -380,8 +380,8 @@ def mean_data_stack(
     check_parameter('mean_data_stack', 'goodbad', 
                     goodbad, ['NoneType','ndarray'], [2, 3])
 
-    check_parameter('mean_data_stack', 'robust', 
-                    robust, ['NoneType','int', 'float'])    
+    check_parameter('mean_data_stack', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['NoneType','int', 'float'])    
 
     check_parameter('mean_data_stack', 'stderr', 
                     stderr, 'bool')        
@@ -422,7 +422,7 @@ def mean_data_stack(
     # Identify outliers if requested
     #
 
-    if robust is not None:
+    if robust_sigma_threshold is not None:
 
         if ndimen == 2:  #  This is a spectral stack
 
@@ -430,7 +430,7 @@ def mean_data_stack(
                         
                 submask = find_outliers(
                     data[:,i], 
-                    robust, 
+                    robust_sigma_threshold, 
                     leave_nans=False,
                     silent=True)
 
@@ -444,7 +444,7 @@ def mean_data_stack(
                         
                     submask = find_outliers(
                         data[:,i,j], 
-                        robust,
+                        robust_sigma_threshold,
                         leave_nans=False, 
                         silent=True)
 
@@ -699,7 +699,7 @@ def median_data_stack(
 def moments(
     data:npt.ArrayLike,
     goodbad:npt.ArrayLike=False,
-    robust:int | float=None,
+    robust_sigma_threshold:int | float=None,
     silent:bool=True):
 
     """
@@ -714,7 +714,7 @@ def moments(
         An array with the same shape as `data` that identifies good and
         bad data points.  0=bad, 1=good, 2=NaN
 
-    robust : float, optional
+    robust_sigma_threshold : float, optional
         If given, outliers are identified before computing the stats.
         See notes for details.
 
@@ -754,10 +754,10 @@ def moments(
     Notes
     -----
     If goodbad is passed, only points with values of 1 are used.  If
-    robust is passed, the median and median absolute deviation and
+    robust_sigma_threshold is passed, the median and median absolute deviation and
     points are identified as an outlier if:
-    |x_i - MED|/(MAD) > robust where MAD = median(|x_i - MED|) (1.4826*MAD 
-    is a robust estimate of the standard deviation for a gaussian 
+    |x_i - MED|/(MAD) > robust_sigma_threshold where MAD = median(|x_i - MED|) (1.4826*MAD 
+    is a robust_sigma_threshold estimate of the standard deviation for a gaussian 
     distribution.). Outliers are labelled `bad` in the goodbad array.  
     Finally, the statistics are computed using scipy.stats.describe.
     NOTE:  The variance and standard deviations are *estimates* of the
@@ -767,7 +767,7 @@ def moments(
     --------
     > import numpy as np
     > data = np.array([[np.nan,1.2,20],[2.,1.2,2.5]])
-    > m = moments(data,robust=4,silent=False)
+    > m = moments(data,robust_sigma_threshold=4,silent=False)
       Moments results:
       Total number of input points =  6
               Number of good points =  4
@@ -793,8 +793,8 @@ def moments(
     check_parameter('moments', 'goodbad', 
                     goodbad, ['ndarray','bool'])
 
-    check_parameter('moments', 'robust', 
-                    robust, ['int','float','NoneType'])
+    check_parameter('moments', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['int','float','NoneType'])
 
     check_parameter('moments', 'silent', 
                     silent, 'bool')
@@ -819,7 +819,7 @@ def moments(
 
     # Robust calculation?
 
-    if robust is not None:
+    if robust_sigma_threshold is not None:
 
         # Compute the median and median absolute deviation (gmad).
 
@@ -828,9 +828,9 @@ def moments(
         
         #  Generate the mask
 
-        mask = np.abs(((sample - med) / gmad)) <= robust
+        mask = np.abs(((sample - med) / gmad)) <= robust_sigma_threshold
 
-    elif robust is None:
+    elif robust_sigma_threshold is None:
 
         mask = np.full_like(sample, True, dtype=bool)
 

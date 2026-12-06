@@ -46,7 +46,7 @@ def combine_spectra(
         The sigma threshold of a robust statistic is requested.   Values are 
         identified as outliers if 
 
-        |x_i - x_med|/MAD > robust_sigma,
+        |x_i - x_med|/MAD > robust_sigma_threshold,
 
         where x_i is the ith data point, x_med is the median of the data, and 
         MAD is the median absolute deviation given by,
@@ -170,7 +170,7 @@ def combine_spectra(
 
                 result = math.mean_data_stack(
                     data, 
-                    robust=parms['robust_sigma_threshold'],
+                    robust_sigma_threshold=parms['robust_sigma_threshold'],
                     weights=1/var, 
                     stderr=True)
 
@@ -178,7 +178,7 @@ def combine_spectra(
 
                 result = math.mean_data_stack(
                     data, 
-                    robust=parms['robust_sigma_threshold'], 
+                    robust_sigma_threshold=parms['robust_sigma_threshold'], 
                     stderr=True)
 
             elif parms['statistic'] == 'weighted mean':
@@ -335,7 +335,7 @@ def combine_spectra(
     history = 'The spectra in the file(s) '+', '.join(files)+\
               ' were combined using a '+parms['statistic']
 
-    if parms['statistic'][0:6] == 'robust':
+    if 'robust' in parms['statistic']:
 
         history += ' with a sigma threshold of '+\
                    str(parms['robust_sigma_threshold'])+'.  '

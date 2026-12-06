@@ -83,8 +83,9 @@ def select_orders(
 
     outputs = {"select_orders_qafile_extractedprofiles_fullpath":None}
 
-    if extract.state['identify_apertures_parameters']['method_info'] == 'stdA-B':
-        return outputs
+# masking out as this prevents order selection
+    # if extract.state['identify_apertures_parameters']['method_info'] == 'stdA-B':
+    #     return outputs
 
     if include is None and exclude is None:
 

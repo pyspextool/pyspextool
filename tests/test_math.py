@@ -215,7 +215,7 @@ def test_scale_data_stack():
 def test_moments():
 
     x = np.array([1,2,-0.5,1.5,0.1,-0.1,10])
-    result = moments(x,robust=4)
+    result = moments(x,robust_sigma_threshold=4)
     np.testing.assert_array_equal(result['goodbad'],[1,1,1,1,1,1,0])
     
     

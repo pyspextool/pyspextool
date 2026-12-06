@@ -5,6 +5,7 @@ import matplotlib.pyplot as pl
 import warnings
 import os
 import logging
+logger = logging.getLogger(__name__)
 from matplotlib.backends.backend_pdf import PdfPages
 
 from pyspextool import config as setup
@@ -434,7 +435,7 @@ def extract_1dxd(
 
                     result = moments(
                         slit_img[z_background],
-                        robust=3,
+                        robust_sigma_threshold=3,
                         goodbad=slit_bpm[z_background],
                         silent=True)
 
@@ -1004,7 +1005,7 @@ def find_peaks(
 
     method_info : dict
 
-        'method' : {'psA-B', 'auto', 'guess', 'fixed'}
+        'method' : {'stdA-B', 'auto', 'guess', 'fixed'}
 
         'value' : int, float, list, ndarray, NoneType
 
@@ -1089,10 +1090,11 @@ def find_peaks(
 
         # Create output arrays
 
+        npeaks = 2 # note that this is currently hardwired!
 
-        peak_positions = np.full((norders, 2), np.nan)
-        peak_widths = np.full((norders, 2), np.nan)
-        peak_signs = np.full((norders, 2), np.nan)
+        peak_positions = np.full((norders, npeaks), np.nan)
+        peak_widths = np.full((norders, npeaks), np.nan)
+        peak_signs = np.full((norders, npeaks), np.nan)
 
         # Loop over the orders
 
@@ -1141,14 +1143,16 @@ def find_peaks(
 
             if result['goodfit'] is True:
             
-                peak_positions[i, 0] = result['parms'][1]
-                peak_positions[i, 1] = result['parms'][4]
+                for j in range(npeaks):
+
+                    peak_positions[i, j] = result['parms'][3*j+1]
+#                peak_positions[i, 1] = result['parms'][4]
                 
-                peak_widths[i, 0] = result['parms'][2]
-                peak_widths[i, 1] = result['parms'][5]
+                    peak_widths[i, j] = result['parms'][3*j+2]
+#                peak_widths[i, 1] = result['parms'][5]
                 
-                peak_signs[i, 0] = result['ap1_sign']
-                peak_signs[i, 1] = result['ap2_sign']
+                    peak_signs[i, j] = result['ap{:.0f}_sign'.format(j+1)]
+#                peak_signs[i, 1] = result['ap2_sign']
 
 
     if method_info['method'] == 'auto':
@@ -1320,6 +1324,24 @@ def find_peaks(
                 idx = find_index(angles, float(peak_guesses[i, j]))
                 peak_signs[i, j] = 1 if profile[int(idx)] > 0 else -1
 
+    #
+    # A kludge to deal with cases when a some peaks aren't found
+    #
+
+    if norders>1:
+        npeaks = int(len(peak_positions[0,:]))
+        # print(peak_positions)
+        # print(peak_signs)
+        for i in range(norders):
+            for j in range(npeaks):
+#                print(peak_positions[i,j],np.isnan(peak_positions[i,j]),peak_positions[i,j]==np.nan)              
+                if np.isnan(peak_positions[i,j]) and np.isnan(np.nanmedian(peak_positions[:,j]))==False: 
+                    peak_positions[i,j] = np.nanmedian(peak_positions[:,j])
+                    peak_signs[i,j] = np.nanmedian(peak_signs[:,j])
+                    peak_widths[i,j] = np.nanmedian(peak_widths[:,j])
+                    if j==0: logger.info(' swapping in peak information for order {}'.format(i,j))
+
+    
     #
     # Now sort the aperture positions and return the results
     #
@@ -2450,19 +2472,32 @@ def locate_orders(
 
 
 def make_1d_profile(
-        rectified_order:dict):
+        rectified_order:dict,
+        robust_sigma_threshold:int | float=None,
+        ):
 
     """
     To create a mean spatial profile for a rectified order
 
     Parameters
     ----------
+    robust_sigma_threshold : float or int, default=8
+        The sigma threshold of a robust statistic.   Values are identified as
+        outliers if
+
+        |x_i - x_med|/MAD > robust_sigma,
+
+        where x_i is the ith data point, x_med is the median of the data, and 
+        MAD is the median absolute deviattion given by,
+
+        1.482*medianm(|x_i-x_med|).
+    
     rectified_order : dict
 
         'image': ndarray
             A (nangles, nwavelength) rectified order image.
 
-        'wavelenths': ndarray
+        'wavelengths': ndarray
             A (nwavelength, ) array of wavelengths.
 
         '`angles`': ndarray
@@ -2539,7 +2574,8 @@ def make_1d_profile(
     mean, unc, mask = mean_data_stack(
         np.fliplr(np.rot90(img, 3)),
         weights=np.fliplr(np.rot90(1/var*bdpxmask, 3)),
-        goodbad=np.fliplr(np.rot90(bdpxmask, 3)))
+        goodbad=np.fliplr(np.rot90(bdpxmask, 3)),
+        robust_sigma_threshold=robust_sigma_threshold)
     
     # Normalize by the total absolute flux and return the results
 
@@ -2555,7 +2591,7 @@ def make_2d_profile(
         aperture_radii,
         atmospheric_transmission=None,
         use_mean_profile=False,
-        robust_threshold=5):
+        robust_sigma_threshold=5):
 
 
     """
@@ -2587,7 +2623,7 @@ def make_2d_profile(
     atmospheric_transmission : dict or None
 
         '`wavelength`': ndarray
-            An (nwavelength,) array of wavelenths.
+            An (nwavelength,) array of wavelengths.
 
         '`transmission`': ndarray
             An (nwavelengths,) array giving the tranmission of the atmosphere.
@@ -2596,7 +2632,7 @@ def make_2d_profile(
         Set to True to use the mean profile for all wavelengths.  Useful when
         the S/N of the data is low.
 
-    robust_threshold : int or float, default=5
+    robust_sigma_threshold : int or float, default=5
         The threshold for identifying outliers when the mean profile is 
         created.  
     
@@ -2634,8 +2670,8 @@ def make_2d_profile(
     check_parameter('make_2d_profile', 'use_mean_profile', 
                     use_mean_profile, 'bool')    
 
-    check_parameter('make_2d_profile', 'robust_threshold', 
-                    robust_threshold, ['int', 'float'])
+    check_parameter('make_2d_profile', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['int', 'float'])
 
 
     #
@@ -2663,7 +2699,7 @@ def make_2d_profile(
     a_profile, mean_profile, unc_profile = make_1d_profile(
         rectified_order,
 #        atmospheric_transmission=atmospheric_transmission,
-#        robust_threshold=robust_threshold
+#        robust_sigma_threshold=robust_sigma_threshold
     )
 
     mean_model = np.column_stack((mean_profile,)*nwavelengths)
@@ -3687,7 +3723,7 @@ def normalize_flat(
         # Compute the RMS of the result
 
         z = np.where(mask == 1)
-        m = moments(nimg[z], robust=4.5)
+        m = moments(nimg[z], robust_sigma_threshold=4.5)
         rms[i] = m["stddev"]
 
 

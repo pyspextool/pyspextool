@@ -1399,7 +1399,7 @@ def readDriver(
 					kys = [par,*EXTRACTION_PARAMETERS_OPTIONAL[par]['alt']]
 					for k in kys:
 						if k in list(options.keys()): 
-							dp['ORDERS'].iloc[i] = str(options[k]).strip()
+							dp.loc[i,'ORDERS'] = str(options[k]).strip()
 							del options[k]
 
 # do individual extractions or combine images? (True/False)
@@ -2482,7 +2482,7 @@ def batchReduce(
 							flatfield_fullname=spar['FLAT_FILE'],
 							subtract_background=False,
 							correct_nonlinearity=True,
-							robust_sigma=8,
+							robust_sigma_threshold=8,
 							qa_write=True, # default, may not to make variable
 							verbose=parameters['VERBOSE'],
 						)
