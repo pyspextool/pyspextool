@@ -178,9 +178,9 @@ def pyspextool_setup(
 
     message = " pySpextool Setup"
     logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
-    logger.debug(
-        f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
-    )
+    # logger.debug(
+    #     f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
+    # )
 
     #
     # Get the package path

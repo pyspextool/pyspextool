@@ -130,7 +130,6 @@ def load_spectra(
     # Start the real work
     #
 
-    logger.info(' Combining Spectra\n-----------------------\n')
     logger.info(' Loading the spectra.')
     
     #

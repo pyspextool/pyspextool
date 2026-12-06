@@ -86,12 +86,8 @@ MATCH_STATS = {
 	'MJD': {'scale': 1/12, 'limit': 1/6.},
 	'SEPARATION': {'scale': 10, 'limit': 25.}
 }
-# MATCH_AIRMASS = 0.1 # matching scale for airmass comparison between source and standard
-# MATCH_MJD = 1/12. # matching scale for MJD comparison in days between source and standard
-# MATCH_SEPARATION = 10. # matching scale for sky separation comparison in degrees between source and standard
-# MAX_MATCH_AIRMASS = 2.*MATCH_AIRMASS # threshold where airmass difference raises a flag
-# MAX_MATCH_MJD = 2.*MATCH_MJD # threshold where MJD difference raises a flag
-# MAX_MATCH_SEPARATION = 2.*MATCH_SEPARATION # threshold where separation difference raises a flag
+# common moving targts (upper case only)
+COMMON_MOVING_TARGETS = ['MERCURY','VENUS','JUPITER','SATURN','URANUS','NEPTUNE','PLUTO','EUROPA','CALLISTO','GANYMEDE','IO','TITAN','TRITON','CERES','PALLAS']
 
 # modes to ignore
 IGNORE_MODES = ['LongSO','LowRes60','ShortSO']
@@ -926,6 +922,10 @@ def processFolder(folder,verbose=False):
 	dp = pd.DataFrame()
 	for k in list(hpar.keys()): dp[k] = hpar[k]
 
+# some formatting cleanup on names
+	for k in ['.',',',' ']:
+		dp['NAME'] = [x.replace(k,'_') for x in dp['NAME']]
+
 # BEAM --> NOD
 	if 'BEAM' in list(dp.columns): dp.rename(columns={'BEAM':'NOD'},inplace=True)
 
@@ -935,17 +935,7 @@ def processFolder(folder,verbose=False):
 	dp['MODE'] = [x.replace('Long','L') for x in dp['MODE']]
 	for x in ['INTEGRATION','COADDS']: dp[x] = [float(k) for k in dp[x]]
 
-# set target type based on integration time
-#######
-####### NOTE: THIS IS NOT THE BEST WAY TO DO THIS, AND PARTICULARLY NOT GOOD FOR LXD MODE; MAYBE SET AFTER SIMBAD CALL
-#######
-
-	dp.loc[dp['TYPE']=='','TYPE'] = 'target'
-	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='Prism') & (dp['INTEGRATION']<=10),'TYPE'] = 'standard'
-	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='SXD') & (dp['INTEGRATION']<=30),'TYPE'] = 'standard'
-	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='LXD') & (dp['INTEGRATION']<=5),'TYPE'] = 'standard'
-
-# fix to coordinates
+# fix coordinate strings
 	for k in ['RA','DEC']: dp[k] = [x.strip() for x in dp[k]]
 	for i in range(len(dp)):
 		if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
@@ -959,10 +949,8 @@ def processFolder(folder,verbose=False):
 	dp.sort_values('DATETIME',inplace=True)
 	dp.reset_index(inplace=True,drop=True)
 
-# ignore certain modes
+# ignore certain modes and slits
 	dp.loc[dp['MODE'].isin(IGNORE_MODES),'TYPE'] = 'ignore'
-
-# ignore cases where the slit is 60"
 	dp.loc[dp['SLIT'].isin(IGNORE_SLITS),'TYPE'] = 'ignore'
 
 # alternate filename or shortname to replace target name if needed
@@ -976,23 +964,12 @@ def processFolder(folder,verbose=False):
 	if len(altnames)<=1: dp['ALTNAME'] = dp['SHORTNAME']
 	for x in DEFAULT_TARGET_NAMES:
 		dps = dp[dp['NAME']==x]
-		dps.reset_index(inplace=True)
 		if len(dps)>0:
+			dps.reset_index(inplace=True)
 			for i in range(len(dps)):
 				dp.loc[dp['FILE']==dps['FILE'].iloc[i],'NAME'] = dps['ALTNAME'].iloc[i]
 
-# if standard guess was wrong, reset all standards back to targets
-	dpt = dp[dp['TYPE']=='target']
-	if len(dpt)==0: 
-		dp.loc[dp['TYPE']=='standard','TYPE'] = 'target'
-	dpt = dp[dp['TYPE']=='standard']
-	if len(dpt)==0: 
-		if verbose==True: logger.warning('No standards present in list; be sure to check driver file carefully')
-
-# fixed/moving - determined by range of position and motion of source
-# uses SKIP_ANGSTEP to identify cases where user forgot to change source name
-	dp['FIX-MOVE'] = ['fixed']*len(dp)
-	dp['PS-EX'] = ['ps']*len(dp)
+# target names
 	names = list(set(list(dp['NAME'])))
 	if ARC_NAME in names: names.remove(ARC_NAME)
 	else: 
@@ -1005,18 +982,21 @@ def processFolder(folder,verbose=False):
 		if verbose==True: logger.warning('No science files identified in {}'.format(folder))
 		return dp
 
+# fixed/moving - determined by range of position and motion of source
+# uses SKIP_ANGSTEP to identify cases where user forgot to change source name
+	dp['FIX-MOVE'] = ['fixed']*len(dp)
+	dp['PS-EX'] = ['ps']*len(dp)
 	for n in names:
 		dps = dp[dp['NAME']==n]
-		dps.reset_index(inplace=True)
 		dpsa = dps[dps['NOD']=='A']
-		dpsa.reset_index(inplace=True)
 		if len(dpsa)>1:	
 #			try:
+			dpsa.reset_index(inplace=True)
 			pos1 = SkyCoord(dpsa['RA'].iloc[0]+' '+dpsa['DEC'].iloc[0],unit=(u.hourangle, u.deg))
-			pos2 = SkyCoord(dpsa['RA'].iloc[len(dpsa)-1]+' '+dpsa['DEC'].iloc[len(dpsa)-1],unit=(u.hourangle, u.deg))
+			pos2 = SkyCoord(dpsa['RA'].iloc[-1]+' '+dpsa['DEC'].iloc[-1],unit=(u.hourangle, u.deg))
 			dx = pos1.separation(pos2).to(u.arcsec)
 			time1 = Time(dpsa['DATETIME'].iloc[0],format='isot', scale='utc')
-			time2 = Time(dpsa['DATETIME'].iloc[len(dpsa)-1],format='isot', scale='utc')
+			time2 = Time(dpsa['DATETIME'].iloc[-1],format='isot', scale='utc')
 			dt = (time2-time1).to(u.hour)
 # very big move ==> likely failure to change name of target	
 			if dx.value > SKIP_ANGSTEP:
@@ -1033,6 +1013,64 @@ def processFolder(folder,verbose=False):
 			# except Exception as e:
 			# 	if verbose==True: logger.info('\tWarning: exception {} encountered for file {}; assuming fixed source'.format(e,dpsa['FILE'],iloc[0]))
 
+# add source information based on All-sky Compiled Catalogue of 2.5 million stars, 3rd version (Kharchenko 2001)
+	dp_acc = pd.read_csv(STANDARD_ACC_FILE)
+	for x in list(ACC_COLS.keys()): dp[x] = ['-']*len(dp)
+	for n in names:
+		dpsel = dp[dp['NAME']==n]
+		if len(dpsel)>0:
+			dpsel.reset_index(inplace=True)
+			coord = SkyCoord(dpsel['RA'].iloc[0]+' '+dpsel['DEC'].iloc[0],unit=(u.hourangle, u.deg))
+			matched = quickMatch(coord,dp_acc,closest=True)
+			if matched!=None:
+				for x in list(ACC_COLS.keys()): 
+					dp.loc[dp['NAME']==n,x] = str(matched[ACC_COLS[x]]).replace(' ','')
+	dp['STD_CLASS'] = [x[0] for x in dp['LIT_SPT']]
+	dp['STD_CLASS'] = ['A' if x in ['A','B'] else x for x in dp['STD_CLASS']]
+	dp['STD_CLASS'] = ['G' if x in ['F','G'] else x for x in dp['STD_CLASS']]
+
+# set INITIAL target type based on integration time - VERY BAD GUESS
+	dp.loc[dp['TYPE']=='','TYPE'] = 'target'
+	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='Prism') & (dp['INTEGRATION']<=10),'TYPE'] = 'standard'
+	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='SXD') & (dp['INTEGRATION']<=30),'TYPE'] = 'standard'
+	dp.loc[(dp['TYPE']=='target') & (dp['MODE']=='LXD') & (dp['INTEGRATION']<=5),'TYPE'] = 'standard'
+
+# some common moving targets
+	for n in names:
+		if n.upper() in COMMON_MOVING_TARGETS: 
+			dp.loc[dp['NAME']==n,'FIX-MOVE'] = 'moving'
+			dp.loc[dp['NAME']==n,'TYPE'] = 'target'
+
+# are sources predominantly fixed or moving? determines the data type
+	fmguess = 'fixed'
+	dpt = dp[dp['TYPE']=='target']
+	dps = dp[dp['TYPE']=='standard']
+	dps = dps[dps['STD_CLASS']!='-']
+	if len(dpt)>0 and len(dps)>0: 
+		dpt.reset_index(inplace=True)
+		dps.reset_index(inplace=True)
+		dptf = dpt[dpt['FIX-MOVE']=='fixed']
+		dptm = dpt[dpt['FIX-MOVE']=='moving']
+		dpsa = dps[dps['STD_CLASS']=='A']
+		dpsg = dps[dps['STD_CLASS']=='G']
+		if len(dptm)>=len(dptf) or len(dpsg)>=len(dpsa): fmguess = 'moving'
+
+# adjust accordingly
+	logger.info(' Targets appear to be primarily {} sources'.format(fmguess))
+	if fmguess=='fixed':
+		dp.loc[(dp['STD_CLASS']=='A') & (dp['TYPE']=='target'),'TYPE'] = 'standard'
+		dp.loc[(dp['STD_CLASS']!='A') & (dp['TYPE']=='standard'),'TYPE'] = 'target'
+		dp.loc[(dp['TYPE']=='target') & (dp['FIX-MOVE']=='moving'),'FIX-MOVE'] = 'fixed'
+	else:
+		dp.loc[(dp['STD_CLASS']=='G') & (dp['TYPE']=='target'),'TYPE'] = 'standard'
+		dp.loc[(dp['STD_CLASS']!='G') & (dp['TYPE']=='standard'),'TYPE'] = 'target'
+		dp.loc[(dp['TYPE']=='target') & (dp['FIX-MOVE']=='fixed'),'FIX-MOVE'] = 'moving'
+
+
+# if standard guess was wrong, reset all standards back to targets
+	# dpt = dp[dp['TYPE']=='target']
+	# if len(dpt)==0: dp.loc[dp['TYPE']=='standard','TYPE'] = 'target'
+
 # program and PI info (based on code by Evan Watson)
 # NOTE: in this realization we're assuming its the same program and PI for the entire folder
 # this overrules what is header
@@ -1045,25 +1083,16 @@ def processFolder(folder,verbose=False):
 		dp['PROGRAM'] = [obs_sch['PROGRAM'].iloc[0]]*len(dp)
 		dp['OBSERVER'] = [obs_sch['PI'].iloc[0]]*len(dp)
 
-# add in standard information based on All-sky Compiled Catalogue of 2.5 million stars, 3rd version (Kharchenko 2001)
-	dp_acc = pd.read_csv(STANDARD_ACC_FILE)
-	for x in list(ACC_COLS.keys()): dp[x] = ['']*len(dp)
-	for n in names:
-		dpsel = dp[dp['NAME']==n]
-		dpsel.reset_index(inplace=True)
-		if len(dpsel)>0:
-			coord = SkyCoord(dpsel['RA'].iloc[0]+' '+dpsel['DEC'].iloc[0],unit=(u.hourangle, u.deg))
-			matched = quickMatch(coord,dp_acc,closest=True)
-			if matched!=None:
-				for x in list(ACC_COLS.keys()): 
-					dp.loc[dp['NAME']==n,x] = str(matched[ACC_COLS[x]]).replace(' ','')
-# hazard a guess that this is a standard based on target type and standard spectral class
-				if (dpsel['FIX-MOVE'].iloc[0]=='fixed' and matched['SPT'][0]=='A') or \
-					(dpsel['FIX-MOVE'].iloc[0]=='moving' and matched['SPT'][0]=='G'):
-					dp.loc[dp['TYPE']==n,'TYPE'] = 'standard'
+# No standards? throw a warning
+	dpt = dp[dp['TYPE']=='standard']
+	if len(dpt)==0: 
+		if verbose==True: logger.warning('No standards present in list; be sure to check driver file carefully')
 
-# some additional formatting cleanup
-	dp['NAME'] = [x.replace('.','_').replace(',','_') for x in dp['NAME']]
+# No standards? throw a warning
+	dpt = dp[dp['TYPE']=='standard']
+	if len(dpt)==0: 
+		if verbose==True: logger.warning('No standards present in list; be sure to check driver file carefully')
+
 
 	return dp
 
@@ -1736,6 +1765,8 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 # some naming swap outs based on old stuff
 	for x in ['TARGET_NAME','TARGET_TYPE']:
 		if x in list(dpc.columns): dpc.rename(columns={x:x.split('_')[-1]},inplace=True)
+	for k in ['.',',',' ']:
+		dpc['NAME'] = [x.replace(k,'_') for x in dpc['NAME']]
 
 # initial setup
 	ps.pyspextool_setup(driver_param['INSTRUMENT'])
@@ -1896,7 +1927,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 			for k in list(STANDARD_PARAMETERS_REQUIRED.keys()): obsd[k].append(STANDARD_PARAMETERS_REQUIRED[k])
 			obsd['FILES'][-1] = st
 			for k in ['MODE','NAME','SLIT','FIX-MOVE','PREFIX']: 
-				if k in list(dpstd.columns): obsd[k][-1] = dpstd[k].iloc[0]
+				if k in list(dpstd.columns): obsd[k][-1] = (dpstd[k].iloc[0]).replace(',','_')
 			for k in ['SPT','BMAG','VMAG']: 
 				if 'LIT_{}'.format(k) in list(dpstd.columns): obsd[k][-1] = str(dpstd['LIT_{}'.format(k)].iloc[0])
 				if obsd[k][-1] =='nan': logger.warning(' Standard {} for mode {} has no {}'.format(n,m,k))
@@ -1985,7 +2016,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 			if len(dpsrc)>0:
 				dpsrc.reset_index(inplace=True)
 				obsd['MODE'].append(str(m))
-				obsd['NAME'].append(str(n))
+				obsd['NAME'].append(str(n).replace(',','_'))
 				obsd['FILES'].append(numberList(np.array(dpsrc['FILE_NUMBER'])))
 				for k in ['KEY','NOD','OPTIONS','PS-EX']: obsd[k].append(TARGET_PARAMETERS_REQUIRED[k])
 				for k in ['SLIT','FIX-MOVE','PREFIX']: 
@@ -2039,7 +2070,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					if dpstdx['SLIT'].iloc[matchref]!=obsd['SLIT'][-1]:
 							logger.warning(' Best standard match {} has slit of {}, different from {} slit of {}'.format(obsd['STD_NAME'][-1],dpstdx['DELTA_{}'.format(k)].iloc[matchref],obsd['NAME'][-1],obsd['SLIT'][-1]))
 					matchtext+='# {} {} ({}) -> {} ({}): dz={:.2f}, separation={:.1f} deg, dtime={:.1f} hr\n'.format(\
-						obsd['MODE'][-1],obsd['NAME'][-1],obsd['FILES'][-1],obsd['STD_NAME'][-1],obsd['STD_FILES'][-1],dpstdx['DELTA_AIRMASS'].iloc[matchref],dpstdx['DELTA_SEPARATION'].iloc[matchref],dpstdx['DELTA_MJD'].iloc[matchref]*24.)
+						obsd['MODE'][-1],obsd['NAME'][-1],obsd['FILES'][-1],obsd['STD_NAME'][-1],obsd['STD_FILES'][-1],dpstdx['DELTA_AIRMASS'].iloc[matchref]*MATCH_STATS['AIRMASS']['scale'],dpstdx['DELTA_SEPARATION'].iloc[matchref]*MATCH_STATS['SEPARATION']['scale'],dpstdx['DELTA_MJD'].iloc[matchref]*MATCH_STATS['MJD']['scale']*24.)
 
 					# fn = sfnum[np.argmin(diff)]
 					# ssets = std_sets.split(',')
@@ -2304,14 +2335,19 @@ def batchReduce(
 # NOTE: THIS IS NOT THE BEST WAY TO DO THIS
 				finfo = read_flat_fits(os.path.join(parameters['CALS_FOLDER'],'flat{}.fits'.format(cs)))
 #				print(finfo)
-				if 'Long' in finfo['mode'] or 'LXD' in finfo['mode']:
+				finfo['mode'] = finfo['mode'].replace('Long','L')
+				if 'LXD' in finfo['mode']:
 					if finfo['mode'] in parameters['TARGETS']['MODE']:
 						key = parameters['TARGETS']['MODE'].index(finfo['mode'])
 					# scikeys = list(filter(lambda x: TARGET_PARAMETERS_REQUIRED['KEY'] in x,list(parameters.keys())))
 					# pkeys = list(filter(lambda x: parameters[x]['MODE']==finfo['mode'],scikeys))
-					sky_files = [parameters['TARGETS']['PREFIX'][key], parameters['TARGETS']['FILES'][key]]
+						sky_files = [parameters['TARGETS']['PREFIX'][key], parameters['TARGETS']['FILES'][key]]
+					# else:
+					# 	print(finfo['mode'],parameters['TARGETS']['MODE'])
+					# 	raise
 #					print([parameters['ARC_FILE_PREFIX'],fstr],sky_files)
-					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),sky_files=sky_files,qa_write=True)
+						ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),sky_files=sky_files,ignore_saturation_warning=True,qa_write=True)
+					else: pySpextoolError(' LXD calibration error: cannot find any files with mode {} among target modes {}'.format(finfo['mode'],parameters['TARGETS']['MODE']))
 				else:
 					ps.extract.make_wavecal([parameters['ARC_FILE_PREFIX'],fstr],'flat{}.fits'.format(cs),'wavecal{}'.format(cs),qa_write=True)
 			else:
@@ -2521,9 +2557,9 @@ def batchReduce(
 								)
 
 # make post-cal qa page
-		if parameters['QA_CONTINUOUS']==True: 
-			qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=parameters['VERBOSE'])
-			if parameters['VERBOSE']==True: logger.info(' QA page update with extracted {} spectra'.format(x.lower()))
+				if parameters['QA_CONTINUOUS']==True: 
+					qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=parameters['VERBOSE'])
+					if parameters['VERBOSE']==True: logger.info(' QA page update with extracted {} spectra'.format(x.lower()))
 
 
 ############################
@@ -2597,9 +2633,9 @@ def batchReduce(
 
 
 # make post-cal qa page
-	if parameters['QA_CONTINUOUS']==True: 
-		qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
-		if parameters['VERBOSE']==True: logger.info(' QA page update with combined spectra')
+					if parameters['QA_CONTINUOUS']==True: 
+						qa.makeQApage(parameters['DRIVER_FILE'],log_file=parameters['LOG_FILE'],verbose=verbose)
+						if parameters['VERBOSE']==True: logger.info(' QA page update with combined spectra')
 
 
 

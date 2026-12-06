@@ -916,11 +916,13 @@ def _make_wavecal_image(
 
     if len(saturated_orders) > 0:
 
-        filename1 = extract.load['wavecal']['output_filename_root'] + \
-            '_image'+setup.state['qa_extension']
+        if 'output_filename_root' in list(extract.load['wavecal'].keys()):
+            filename1 = extract.load['wavecal']['output_filename_root'] + \
+                '_image'+setup.state['qa_extension']
 
-        filename2 = extract.load['wavecal']['output_filename_root'] + \
-            '_findlines.pdf'
+            filename2 = extract.load['wavecal']['output_filename_root'] + \
+                '_findlines.pdf'
+        else: filename1,filename2 = 'UNKNOWN','UNKNOWN'
 
 
         message = '>'+str(saturation_fraction*100)+'% of pixels in Order(s) '+\
