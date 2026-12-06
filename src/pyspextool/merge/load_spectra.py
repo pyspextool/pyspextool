@@ -51,7 +51,7 @@ def load_spectra(
     # fmt: off
 
     check_parameter("load_spectra", "file", 
-                    file, "str")
+                    inputfile_fullname, "str")
 
     check_parameter("load_spectra", "outputfile_rootname", 
                     outputfile_rootname, "str")

@@ -130,7 +130,6 @@ def load_spectra(
     # Start the real work
     #
 
-    logger.info(' Combining Spectra\n-----------------------\n')
     logger.info(' Loading the spectra.')
     
     #
@@ -191,7 +190,7 @@ def load_spectra(
         config.state['final_napertures'] = 1
         config.state['nspectra'] = 2*config.state['nfiles']
         config.state['scales'] = np.full(config.state['nspectra'], 1)
-        inputfiles_fullnames.append(input_filesfullnames[0])
+        inputfiles_fullnames.append(inputfiles_fullnames[0])
         
     else:
 

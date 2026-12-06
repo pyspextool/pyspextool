@@ -81,7 +81,7 @@ def average_headerinfo(
 
     elif ndays == 2:
 
-        zday2 = wherelist(dates, days[1])
+        zday2 = list(dates, days[1])
 
         # Add 24 to the second day times
 

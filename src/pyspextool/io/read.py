@@ -4,6 +4,8 @@ import re
 import os
 import ast
 from astropy.io import fits
+import logging
+logger = logging.getLogger(__name__)
 
 from pyspextool import config as setup
 from pyspextool.utils.add_entry import add_entry

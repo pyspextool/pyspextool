@@ -6,6 +6,9 @@ from pyspextool.combine.scale_spectra import scale_spectra as scale_them
 from pyspextool.combine.combine_spectra import combine_spectra
 from pyspextool import config as setup
 
+import logging
+logger = logging.getLogger("pyspextool")
+
 def combine(
         files:str | list,
         outputfile_rootname:str,
@@ -183,6 +186,11 @@ def combine(
     #
     # Start the real work
     #
+
+    if isinstance(files,list): 
+        fstr = (files[-1]).split(',')[0]+'-'+(files[-1]).split(',')[-1]
+        logger.info(' Combining Spectra {}\n-------------------------------------\n'.format(fstr))
+    else: logger.info(' Combining Spectra\n{}\n-------------------------------------\n'.format(files))
 
     # Load the spectra
 

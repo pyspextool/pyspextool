@@ -521,7 +521,7 @@ def extract_apertures(
                 plot_number=setup.plots['abeam_spectra'],
                 figure_size=figure_size,
                 font_size=font_size,
-                title=osbasename(abeam_fullpath),
+                title=os.path.basename(abeam_fullpath),
                 showblock=a_showblock
             )
             
@@ -532,7 +532,7 @@ def extract_apertures(
                 plot_number=setup.plots['bbeam_spectra'],
                 figure_size=figure_size,
                 font_size=font_size,
-                title=osbasename(bbeam_fullpath),
+                title=os.path.basename(bbeam_fullpath),
                 showblock=b_showblock
             )                         
                     

@@ -176,7 +176,7 @@ def plot_merges(
         else:
             
             addorder_idx = i*napertures
-            anchororder_idx = addorder_idx+napertuers
+            anchororder_idx = addorder_idx+napertures
 
         for j in range(napertures):
 

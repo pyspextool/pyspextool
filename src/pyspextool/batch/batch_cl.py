@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 import os
 import pandas as pd
 from pathlib import Path
+import shutil
 import sys
 
 from pyspextool.batch import batch, qa
@@ -70,7 +71,7 @@ class runBatch():
 		parser.add_argument('--only-cals', action='store_true',default=False,
 			required=False, help='set to just process calibration files (skip log or driver generation, spectra reduction)')
 		parser.add_argument('--no-cals', action='store_true',default=False,
-			required=False, help='set to skip calibration file creation (happens by default')
+			required=False, help='set to skip calibration file creation (otherwise happens by default')
 		parser.add_argument('--only-profile', action='store_true',default=False,
 			required=False, help='set to just extract the profiles (skip skip log or driver generation, extraction, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-profile', action='store_true',default=False,
@@ -78,39 +79,39 @@ class runBatch():
 		parser.add_argument('--only-extract', action='store_true',default=False,
 			required=False, help='set to just reduce spectra (skip log or driver generation, combining, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-extract', action='store_true',default=False,
-			required=False, help='set to skip spectral extraction (happens by default)')
+			required=False, help='set to skip spectral extraction (otherwise happens by default)')
 		parser.add_argument('--re-extract', action='store_true',default=False,
 			required=False, help='set to re-extract spectra (skip log, driver, and calibration generation), overwriting prior extractions)')
 		parser.add_argument('--only-combine', action='store_true',default=False,
 			required=False, help='set to just combined reduced spectra (skip log or driver generation, extraction, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-combine', action='store_true',default=False,
-			required=False, help='set to skip spectral file combination (happens by default)')
+			required=False, help='set to skip spectral file combination (otherwise happens by default)')
 		parser.add_argument('--re-combine', action='store_true',default=False,
 			required=False, help='set to recombine individual files (skip extraction) overwriting prior combined spectra')
 		parser.add_argument('--only-fluxtell', action='store_true',default=False,
 			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
 		parser.add_argument('--no-fluxtell', action='store_true',default=False,
-			required=False, help='set to skip flux and telluric calibration (happens by default)')
+			required=False, help='set to skip flux and telluric calibration (otherwise happens by default)')
 		parser.add_argument('--only-calibrate', action='store_true',default=False,
 			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
 		parser.add_argument('--no-calibrate', action='store_true',default=False,
-			required=False, help='set to skip flux and telluric calibration (happens by default)')
+			required=False, help='set to skip flux and telluric calibration (otherwise happens by default)')
 		parser.add_argument('--re-calibrate', action='store_true',default=False,
 			required=False, help='set to recalibrate, stitch, and rename (skip extraction and combining), overwriting prior calibrated spectra')
 		parser.add_argument('--only-stitch', action='store_true',default=False,
 			required=False, help='set to just apply stitch orders (skip log or driver generation, extraction, combining, flux/telluric calibration, renaming)')
 		parser.add_argument('--no-stitch', action='store_true',default=False,
-			required=False, help='set to skip order stitching (happens by default)')
+			required=False, help='set to skip order stitching (otherwise happens by default)')
 		parser.add_argument('--only-rename', action='store_true',default=False,
 			required=False, help='set to just rename final calibrated files (skip log or driver generation, extraction, combining, flux/telluric calibration, stitching)')
 		parser.add_argument('--no-rename', action='store_true',default=False,
-			required=False, help='set to skip file renaming (happens by default)')
+			required=False, help='set to skip file renaming (otherwise happen by default)')
 		parser.add_argument('--only-qa', action='store_true',default=False,
 			required=False, help='set to just generate QA page')
 		parser.add_argument('--no-qa', action='store_true',default=False,
-			required=False, help='set to skip QA page making (happens by default)')
-		parser.add_argument('--reset-qa', action='store_true',default=False,
-			required=False, help='set to remake the QA page from scratch (deletes current index.html)')
+			required=False, help='set to skip QA page making (otherwise happens by default)')
+		# parser.add_argument('--reset-qa', action='store_true',default=False,
+		# 	required=False, help='set to remake the QA page from scratch (deletes current index.html)')
 		# parser.add_argument('--base', action='store_true',default=False,
 		# 	required=False, help='set to establish a base folder with data, proc and cals folder within (cals and proc are created if they do not exist)')
 		parser.add_argument('--qaplot-off', action='store_false',default=True,
@@ -137,7 +138,7 @@ class runBatch():
 		if args['version']==True: return
 
 # some defaults
-		if args['reset_qa']==True: args['only_qa'] = True
+#		if args['reset_qa']==True: args['only_qa'] = True
 
 # test - REMOVED
 		# if args['test']==True: 
@@ -174,13 +175,13 @@ class runBatch():
 # organize legacy data?
 		if args['organize']==True or args['organize_legacy']==True:
 			batch.organizeLegacy(base_folder,verbose=(not args['quiet']),overwrite=args['overwrite'],makecopy=True)
-			if args['quiet']==False: logger.info('\n\nFinished IRTF Legacy archive file organization\n\n')
+			if args['quiet']==False: logger.info(' Finished IRTF Legacy archive file organization\n\n')
 			return
 
 # organize irsa data?
 		if args['organize_irsa']==True:
 			batch.organizeIRSA(base_folder,verbose=(not args['quiet']),overwrite=args['overwrite'],makecopy=True)
-			if args['quiet']==False: logger.info('\n\nFinished IRTF IRSA archive file organization\n\n')
+			if args['quiet']==False: logger.info(' Finished IRTF IRSA archive file organization\n\n')
 			return
 
 #################################
@@ -196,7 +197,7 @@ class runBatch():
 			if os.path.exists(folders[i])==False and args['only_qa']==False:
 				try: os.mkdir(folders[i])
 				except: raise pySpextoolError(' Could not make folder {}; check your permissions'.format(folders[i]))
-				if args['quiet']==False: logger.info('\nCreated {} folder {}'.format(nm,folders[i]))
+				if args['quiet']==False: logger.info(' Created {} folder {}'.format(nm,folders[i]))
 
 # create inner qa folders 
 # NOTE: this might be done already inside batch
@@ -206,6 +207,8 @@ class runBatch():
 					if batch.BATCH_PARAMETERS[x] != '':
 						if os.path.exists(os.path.join(folders[-1],batch.BATCH_PARAMETERS[x]))==False:
 							os.mkdir(os.path.join(folders[-1],batch.BATCH_PARAMETERS[x]))
+			if os.path.exists(os.path.join(folders[-1],batch.QA_PARAMETERS['CSS_FILE']))==False:
+				shutil.copy2(batch.QA_PARAMETERS['CSS_FILE'],folders[-1])
 
 # check folders 
 #		folders = [os.path.abspath(f) for f in folders]
@@ -375,10 +378,10 @@ class runBatch():
 		if os.path.exists(driver_file)==True and os.path.exists(log_file)==True: 
 # run twice if QA page is not yet made
 			qa_file = os.path.join(folders[3],qa.QA_PARAMETERS['FILENAME'])
-			if args['reset_qa']==True and os.path.exists(qa_file)==True: os.remove(qa_file)
-			if os.path.exists(qa_file)==False: qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
+#			if args['reset_qa']==True and os.path.exists(qa_file)==True: os.remove(qa_file)
+#			if os.path.exists(qa_file)==False: qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
 			qa.makeQApage(driver_file,log_file=log_file,verbose=(not args['quiet']))
-			if args['quiet']==False: logger.info('\n\n QA page created, please review\n\n')
+			if args['quiet']==False: logger.info('\n\n Batch reduction complete; see final reductions on {}\n\n'.format(qa_file))
 		else:
 			logger.warning(' Unable to make QA page missing driver file {} or log file {}\n\n'.format(driver_file,log_file))
 

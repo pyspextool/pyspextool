@@ -121,6 +121,8 @@ def makeQApage(
 	readDriver()
 	'''
 
+	logger.info(' Writing QA page \n--------------------\n')
+
 # update default parameters with options
 	qa_parameters = copy.deepcopy(QA_PARAMETERS)
 	qa_parameters.update(options)
@@ -190,57 +192,57 @@ def makeQApage(
 ### INITIAL SETUP OF PAGE ###
 #############################
 
-	if setup_only==True:
-		logger.info(' Running initial setup of QA page')
+#	if setup_only==True:
+	logger.info(' Running initial setup of QA page')
 
 # read in templates and split index
-		if os.path.exists(qa_parameters['TEMPLATE_FILE'])==False: raise pySpextoolError('Cannot find QA html template file {}'.format(qa_parameters['TEMPLATE_FILE']))
-		with open(qa_parameters['TEMPLATE_FILE'],'r') as f: output_text = f.read()
+	if os.path.exists(qa_parameters['TEMPLATE_FILE'])==False: raise pySpextoolError('Cannot find QA html template file {}'.format(qa_parameters['TEMPLATE_FILE']))
+	with open(qa_parameters['TEMPLATE_FILE'],'r') as f: output_text = f.read()
 #			output_text,index_bottom = index_txt.split('<!--[SOURCES]-->')
 
 # replace relevant global parameters in top of index
-		output_text = output_text.replace('[CSS_FILE]',os.path.basename(qa_parameters['CSS_FILE']))
-		output_text = output_text.replace('[WEATHER_HTML]',qa_parameters['MKWC_ARCHIVE_URL'])
-		for x in list(driver.keys()):
-			output_text = output_text.replace('[{}]'.format(x),str(driver[x]))
+	output_text = output_text.replace('[CSS_FILE]',os.path.basename(qa_parameters['CSS_FILE']))
+	output_text = output_text.replace('[WEATHER_HTML]',qa_parameters['MKWC_ARCHIVE_URL'])
+	for x in list(driver.keys()):
+		output_text = output_text.replace('[{}]'.format(x),str(driver[x]))
 
 # list of modes
-		imodes = []
-		for x in ['STANDARDS','TARGETS']:
-			if x not in list(driver.keys()): raise pySpextoolError(' Cannot find keyword {} in driver file data'.format(x))
-			else: 
-				if 'MODE' in list(driver[x].keys()): imodes.extend(list(set(list(driver[x]['MODE']))))
-				else: raise pySpextoolError(' Cannot find MODE keyword in driver file {} information'.format(x))
-		imodes = list(set(imodes))
-		imodes.sort()
-		imodes = [x+',' for x in imodes]
-		output_text = output_text.replace('[INSTRUMENT_MODES]',(''.join(imodes))[:-1])
+	imodes = []
+	for x in ['STANDARDS','TARGETS']:
+		if x not in list(driver.keys()): raise pySpextoolError(' Cannot find keyword {} in driver file data'.format(x))
+		else: 
+			if 'MODE' in list(driver[x].keys()): imodes.extend(list(set(list(driver[x]['MODE']))))
+			else: raise pySpextoolError(' Cannot find MODE keyword in driver file {} information'.format(x))
+	imodes = list(set(imodes))
+	imodes.sort()
+	imodes = [x+',' for x in imodes]
+	output_text = output_text.replace('[INSTRUMENT_MODES]',(''.join(imodes))[:-1])
 
 # add in CSS file
-		if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['CSS_FILE']))==False or overwrite==True:
-			shutil.copy2(qa_parameters['CSS_FILE'],qa_parameters['QA_FOLDER'])
+	if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],os.path.basename(qa_parameters['CSS_FILE'])))==False:
+		shutil.copy2(qa_parameters['CSS_FILE'],qa_parameters['QA_FOLDER'])
 
 # add in log - read in if necessary
-		lfiles = {'BFOLD': os.path.dirname(log_file), 'HTML': '', 'CSV': ''}
-		if log_file.split('.')[-1] == 'csv': 
-			lfiles['CSV'] = os.path.basename(log_file)
-			lfiles['HTML'] = lfiles['CSV'].replace('.csv','.html')
+	lfiles = {'BFOLD': os.path.dirname(log_file), 'HTML': '', 'CSV': ''}
+	if log_file.split('.')[-1] == 'csv': 
+		lfiles['CSV'] = os.path.basename(log_file)
+		lfiles['HTML'] = lfiles['CSV'].replace('.csv','.html')
+	else:
+		lfiles['HTML'] = os.path.basename(log_file)
+		lfiles['CSV'] = lfiles['HTML'].replace('.html','.csv').replace('.htm','.csv')
+	for x in ['HTML','CSV']:
+		if os.path.exists(os.path.join(lfiles['BFOLD'],lfiles[x]))==False: logger.warning(' Cannot find log file {}'.format(os.path.join(lfiles['BFOLD'],lfiles[x])))
 		else:
-			lfiles['HTML'] = os.path.basename(log_file)
-			lfiles['CSV'] = lfiles['HTML'].replace('.html','.csv').replace('.htm','.csv')
-		for x in ['HTML','CSV']:
-			if os.path.exists(os.path.join(lfiles['BFOLD'],lfiles[x]))==False: logger.warning(' Cannot find log file {}'.format(os.path.join(lfiles['BFOLD'],lfiles[x])))
-			else:
-				if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],lfiles[x]))==False: 
-					shutil.copy2(os.path.join(lfiles['BFOLD'],lfiles[x]),qa_parameters['QA_FOLDER'])
-				output_text = output_text.replace('[LOG_{}]'.format(x),lfiles[x])
+			if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],lfiles[x]))==False: 
+				shutil.copy2(os.path.join(lfiles['BFOLD'],lfiles[x]),qa_parameters['QA_FOLDER'])
+			output_text = output_text.replace('[LOG_{}]'.format(x),lfiles[x])
 
 # save off if this is all
-		try: 
-			with open(outfile,'w') as f: f.write(output_text)
-			logger.info(' Saved QA page to {}'.format(outfile))
-		except: raise pySpextoolError('Unable to write QA page to {}; check path and permissions'.format(outfile))
-		return
+		# try: 
+		# 	with open(outfile,'w') as f: f.write(output_text)
+		# 	logger.info(' Saved QA page to {}'.format(outfile))
+		# except: raise pySpextoolError('Unable to write QA page to {}; check path and permissions'.format(outfile))
+#		return
 
 
 #########################
@@ -336,6 +338,11 @@ def makeQApage(
 			for k in batch.LOG_PARAMETERS: obslog[k] = ['']
 			logger.warning(' Could not load in log file {}, QA page will miss informaiton'.format(log_file))
 		obslog['FILEPREFIX'] = [x.replace('.a.fits','').replace('.b.fits','') for x in obslog['FILE']]
+# some naming swap outs based on old stuff
+	for x in ['TARGET_NAME','TARGET_TYPE']:
+		if x in list(obslog.columns): obslog.rename(columns={x:x.split('_')[-1]},inplace=True)
+
+
 
 # cycle through each of the science sets to fill in source information
 	if 'TARGETS' in list(driver.keys()) and 'STANDARDS' in list(driver.keys()):
@@ -358,8 +365,8 @@ def makeQApage(
 			tz = 0.
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
-				logname = str(sci_log['TARGET_NAME'].iloc[0])
-				sci_log = obslog[obslog['TARGET_NAME']==logname]
+				logname = str(sci_log['NAME'].iloc[0])
+				sci_log = obslog[obslog['NAME']==logname]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
 				for x in ['AIRMASS','SLIT','MODE']:
@@ -399,8 +406,8 @@ def makeQApage(
 			sci_log = obslog[obslog['FILEPREFIX']==filebase]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
-				logname = str(sci_log['TARGET_NAME'].iloc[0])
-				sci_log = obslog[obslog['TARGET_NAME']==logname]
+				logname = str(sci_log['NAME'].iloc[0])
+				sci_log = obslog[obslog['NAME']==logname]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
 				for x in ['AIRMASS','SLIT','MODE']:
@@ -585,8 +592,8 @@ def makeQApage(
 	# 			output_folder = qa_parameters['QA_FOLDER']
 	# 	else: output_folder = qa_parameters['QA_FOLDER']
 
-	if verbose==True: 
-		logger.info('\nAccess QA page at {}\n'.format(os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])))
+	# if verbose==True: 
+	# 	logger.info('Access QA page at {}\n'.format(os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])))
 
 	return
 

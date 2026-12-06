@@ -307,7 +307,7 @@ def scale_spectra(
     if parms['qa_show'] is True:
 
         scaled_size = setup.plots['landscape_size']*parms['qa_showscale']
-        scaled_font = setup.plots['font_size']*qa['showscale']
+        scaled_font = setup.plots['font_size']*parms['qa_showscale']
         
         plot_allorders(
             setup.plots['combine_spectra'],

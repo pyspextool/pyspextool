@@ -124,7 +124,7 @@ def identify_apertures(
 
             check_parameter('identify_apertures', 'method_info[0]', 
                             method_info[0], 'str', 
-                            possible_values=['auto','guess','fixed'])
+                            possible_values=['strA-B','auto','guess','fixed'])
     
         check_parameter('identify_apertures', 'seeing_fwhm', 
                         seeing_fwhm, ['int', 'float', 'NoneType'])
@@ -282,8 +282,8 @@ def identify_apertures(
             profilestack_max=setup.plots['profilestack_max'],
             profile_size=setup.plots['profile_size'],
             font_size=setup.plots['font_size'],
-            showscale=qa['showscale'],
-            showblock=qa['showblock'])
+            showscale=setup.state['qa_showscale'],
+            showblock=setup.state['qa_showblock'])
 
     if parms['qa_write'] is True:
 
