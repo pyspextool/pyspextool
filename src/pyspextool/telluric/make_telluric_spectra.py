@@ -217,7 +217,7 @@ def make_telluric_spectra(
     #
     # Store the results.
     #
-
+    
     config.state["model_spectra"] = model_spectra
     config.state["rawtc_spectra"] = telluric_spectra
 

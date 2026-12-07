@@ -74,17 +74,8 @@ def plot_spectra(
     plot_size : tuple of (float, float), optional
         A (2,) tuple giving the page size.
 
-    ytype : {'flux', 'uncertainty', 'snr', 'flux and uncertainty'}
-        Which spectrum to plot.
-
-    title : str, optional
-        The title.
-        
     line_width : float or int, default=1
         The line width value passed to maplotlib.
-
-    block : {False, True}, optional
-        Set to make the plot block access to the command line, e.g. pl.ioff().
             
     Returns
     -------
@@ -565,7 +556,7 @@ def get_plot_ranges(
             yranges[i, :] = get_spectra_range(
                 spectra[i, 1, :], 
                 robust=True,
-                robust_threshold=robust_ybuffer_threshold,
+                robust_sigma_threshold=robust_ybuffer_threshold,
                 frac=ybuffer_fraction)
 
         if ytype == 'uncertainty':
@@ -573,7 +564,7 @@ def get_plot_ranges(
             yranges[i, :] = get_spectra_range(
                 spectra[i, 2, :], 
                 robust=True,
-                robust_threshold=robust_ybuffer_threshold,
+                robust_sigma_threshold=robust_ybuffer_threshold,
                 frac=ybuffer_fraction)
 
         if ytype == 'snr':
@@ -581,7 +572,7 @@ def get_plot_ranges(
             yranges[i, :] = get_spectra_range(
                 spectra[i, 1, :]/spectra[i, 2, :],
                 robust=True,
-                robust_threshold=robust_ybuffer_threshold,
+                robust_sigma_threshold=robust_ybuffer_threshold,
                 frac=ybuffer_fraction)
 
         if ytype == 'flux and uncertainty':
@@ -589,7 +580,7 @@ def get_plot_ranges(
             yranges[i, :] = get_spectra_range(
                 spectra[i, 1, :], 
                 robust=True,
-                robust_threshold=robust_ybuffer_threshold,
+                robust_sigma_threshold=robust_ybuffer_threshold,
                 frac=ybuffer_fraction)
             
     return wranges, yranges

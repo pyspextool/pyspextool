@@ -330,6 +330,7 @@ def write_telluric_spectra(
     hdrinfo["LYLABEL"] = std_hdrinfo["LYLABEL"]
     hdrinfo["LYLABEL"][0] = "Ratio (" + result + " / DN s$^{-1}$)"
 
+
     # Create the FITS header
 
     # Create the basic headers

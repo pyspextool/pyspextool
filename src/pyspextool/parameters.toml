@@ -42,7 +42,7 @@ output_directory='proc'
 correct_nonlinearity=true
 subtract_background=false
 statistic='robust weighted mean'
-robust_sigma=8
+robust_sigma_threshold=8
 
 
 [extract.load_image]
@@ -51,11 +51,12 @@ flat_field=true
 correct_nonlinearity=true
 write_rectified_orders=false
 
-
+[extract.make_profiles]
+robust_sigma_threshold=8
 
 [extract.identify_apertures]
 method_info='stdA-B'
-snr_threshold=20
+snr_threshold=5
 ybuffer=3
 
 [extract.trace_apertures]

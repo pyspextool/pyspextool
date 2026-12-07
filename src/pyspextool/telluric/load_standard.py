@@ -114,7 +114,7 @@ def load_standard(
     parms = toml.compare_user2toml(
         setup.state['toml_parameters'],
         {'setup.verbose':verbose},
-        {'telluric.make_correction_spectra.correction_type':correction_type},
+        {'telluric.telluric.correction_type':correction_type},
     )
 
 
@@ -140,11 +140,11 @@ def load_standard(
         config.state["standardfile_fullname"], 
         exist=True)
 
-    spectra, dict = read_spectra_fits(fullpath)
+    spectra, pars = read_spectra_fits(fullpath)
 
     # Ensure the standard has only one aperture.
 
-    if dict["napertures"] != 1:
+    if pars["napertures"] != 1:
 
         message = "The standard must have one aperture."
         raise pySpextoolError(message)
@@ -152,21 +152,21 @@ def load_standard(
     # Store results and useful information
 
     config.state['standard_spectra'] = spectra
-    config.state['standard_dictionary'] = dict
-    config.state['standard_astropyheader'] = dict['astropyheader']
-    config.state["slitw_pix"] = dict["slitw_pix"]
-    config.state["resolving_power"] = dict["resolving_power"]
-    config.state["standard_orders"] = dict["orders"]
-    config.state["latex_xlabel"] = dict["lxlabel"]
-    config.state["instrument_mode"] = dict["obsmode"]
-    config.state["standard_norders"] = dict["norders"]
+    config.state['standard_dictionary'] = pars
+    config.state['standard_astropyheader'] = pars['astropyheader']
+    config.state["slitw_pix"] = pars["slitw_pix"]
+    config.state["resolving_power"] = pars["resolving_power"]
+    config.state["standard_orders"] = pars["orders"]
+    config.state["latex_xlabel"] = pars["lxlabel"]
+    config.state["instrument_mode"] = pars["obsmode"]
+    config.state["standard_norders"] = pars["norders"]
     
     # Compute the minimum and maximum wavelengths for each standard order 
     #(This may go away eventually once you implement mikeline_convolve).
     
     wavelength_ranges = []
 
-    for i in range(dict["norders"]):
+    for i in range(pars["norders"]):
 
         # Do min max first
 
@@ -218,7 +218,7 @@ def load_standard(
 
     # Find the right slit width and store the coefficients
 
-    z = np.where(slitw_arc == dict["slitw_arc"])[0]
+    z = np.where(slitw_arc == pars["slitw_arc"])[0]
 
     ip_coefficients = np.squeeze(np.array((c0[z], c1[z], c2[z])))
 
@@ -229,9 +229,9 @@ def load_standard(
     #
 
     atmospheric_transmission = np.copy(spectra)
-    wavelengths, transmission = load_atmosphere(dict['resolving_power'])
+    wavelengths, transmission = load_atmosphere(pars['resolving_power'])
 
-    for i in range(dict['norders']):
+    for i in range(pars['norders']):
 
         atmosphere = linear_interp1d(wavelengths, transmission, spectra[i, 0, :])
         atmospheric_transmission[i, 1, :] = atmosphere

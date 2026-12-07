@@ -32,7 +32,7 @@ def combine_images(
     subtract_background: bool = None,
     flatfield_fullname: str = None,
     statistic: str = None,
-    robust_sigma: int | float = None,
+    robust_sigma_threshold: int | float = None,
     verbose=None,
     qa_show=None,
     qa_showscale: float | int = None,
@@ -95,11 +95,11 @@ def combine_images(
 
         1.482*median(|x_i-x_med|).
 
-    robust_sigma : float or int, default=8
+    robust_sigma_threshold : float or int, default=8
         The sigma threshold of a robust statistic is requested.   Values are
         identified as outliers if
 
-        |x_i - x_med|/MAD > robust_sigma,
+        |x_i - x_med|/MAD > robust_sigma_threshold,
 
         where x_i is the ith data point, x_med is the median of the data, and
         MAD is the median absolute deviation given by,
@@ -176,8 +176,8 @@ def combine_images(
     check_parameter('combine_spectra', 'statistic', 
                     statistic, ['NoneType', 'str'])
 
-    check_parameter('combine_spectra', 'robust_sigma', 
-                    robust_sigma, ['NoneType', 'int', 'float'])
+    check_parameter('combine_spectra', 'robust_sigma_threshold', 
+                    robust_sigma_threshold, ['NoneType', 'int', 'float'])
 
     check_parameter('combine_images', 'verbose', 
                     verbose, ['NoneType', 'bool'])
@@ -207,7 +207,7 @@ def combine_images(
         {"extract.combine_images.correct_nonlinearity": correct_nonlinearity},
         {"extract.combine_images.subtract_background": subtract_background},
         {"extract.combine_images.statistic": statistic},
-        {"extract.combine_images.robust_sigma": robust_sigma},
+        {"extract.combine_images.robust_sigma_threshold": robust_sigma_threshold},
         {'setup.raw_fits_suffix':raw_fits_suffix},
         {'setup.raw_fits_extension':raw_fits_extension},
         {"setup.verbose": verbose},
@@ -352,11 +352,11 @@ def combine_images(
 
     if parms['statistic'] == 'robust weighted mean':
         
-        result = math.mean_data_stack(data, robust=robust_sigma,
+        result = math.mean_data_stack(data, robust=robust_sigma_threshold,
                                       weights=1 / var, stderr=True)
     elif parms['statistic'] == 'robust mean':
         
-        result = math.mean_data_stack(data, robust=robust_sigma, stderr=True)
+        result = math.mean_data_stack(data, robust=robust_sigma_threshold, stderr=True)
         
     elif parms['statistic'] == 'weighted mean':
         
@@ -464,7 +464,7 @@ def combine_images(
     avehdr['IC_STAT'] = [parms['statistic'], 
                          ' Image combine: combination statistic']
 
-    avehdr['IC_THRSH'] = [parms['robust_sigma'],
+    avehdr['IC_THRSH'] = [parms['robust_sigma_threshold'],
                           ' Image combine:  robust threshold (if used)']
 
     avehdr['IC_LNCOR'] = [parms['correct_nonlinearity'],
@@ -490,9 +490,9 @@ def combine_images(
     history = 'This image was created by combining the images ' + \
               ', '.join(input_filenames) + ' with a ' + parms['statistic']
 
-    if parms['statistic'][0:6] == 'robust':
+    if 'robust' in parms['statistic'][0:6]:
 
-        history += ' with a sigma threshold of ' + str(robust_sigma) + '.  '
+        history += ' with a sigma threshold of ' + str(robust_sigma_threshold) + '.  '
 
     else:
 

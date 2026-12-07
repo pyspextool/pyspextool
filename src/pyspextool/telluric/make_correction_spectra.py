@@ -209,7 +209,10 @@ def make_correction_spectra(
 
     output = {}
 
-    if config.state["correction_type"] == "A0V":
+    if parms["correction_type"].replace(' ','') == "reflectance":
+        parms['correctedintensity_units'] = "reflectance"
+
+    if parms["correction_type"].replace(' ','') == "A0V":
         # No.  Do we need to deconvolve?
 
         if config.state["telluric_method"] == "deconvolution":

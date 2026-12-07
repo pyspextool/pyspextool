@@ -155,40 +155,56 @@ def trace_apertures(
     # Run the trace
     #
 
-    if extract.state["aperture_type"] == "fixed":
-        # Build the trace coefficients from the aperture positions
+    z = extract.state["doorders"] == 1
+    norders, naps = np.shape(extract.state["aperture_positions"][z, :])
+    ndoorders = np.sum(extract.state["doorders"])
+    fixflag = extract.state["aperture_type"] == "fixed"
+    # print(z)
+    # print(extract.state["aperture_positions"])
+    # print(extract.state["aperture_positions"][z, :])
 
-        norders, naps = np.shape(extract.state["aperture_positions"])
+    # if fixflag:
+    #     # Build the trace coefficients from the aperture positions
 
-        doorders = extract.state["doorders"]
-        z = doorders == 1
-        ndoorders = np.sum(doorders)
+    #     # doorders = extract.state["doorders"]
+    #     # z = doorders == 1
+        
 
-        tracecoeffs = np.full((ndoorders * naps, 2), 0)
-        tracecoeffs[:, 0] = np.ravel(extract.state["aperture_positions"][z, :])
+    #     logging.info(" Using fixed apertures")
+    #     tracecoeffs = np.full((int(ndoorders * naps), 2), 0)
+    #     tracecoeffs[:, 0] = np.ravel(extract.state["aperture_positions"][z, :])
 
-    else:
+    if fixflag==False:
         # Must actually trace the apertures
 
-        z = extract.state["doorders"] == 1
+        # z = extract.state["doorders"] == 1
 
-        logging.info(" Tracing apertures.")
-        trace = trace_spectrum_1dxd(
-            extract.state["workimage"],
-            extract.state["ordermask"],
-            extract.state["orders"][z],
-            extract.state["wavecal"],
-            extract.state["spatcal"],
-            extract.state["xranges"][z, :],
-            extract.state["aperture_positions"][z, :],
-            fit_degree=parms["fit_degree"],
-            step_size=parms["step_size"],
-            centroid_threshold=parms["centroid_threshold"],
-            fwhm=parms["typical_seeing"],
-            verbose=parms["verbose"],
-        )
+        logging.info(" Tracing apertures")
+        try:
+            trace = trace_spectrum_1dxd(
+                extract.state["workimage"],
+                extract.state["ordermask"],
+                extract.state["orders"][z],
+                extract.state["wavecal"],
+                extract.state["spatcal"],
+                extract.state["xranges"][z, :],
+                extract.state["aperture_positions"][z, :],
+                fit_degree=parms["fit_degree"],
+                step_size=parms["step_size"],
+                centroid_threshold=parms["centroid_threshold"],
+                fwhm=parms["typical_seeing"],
+                verbose=parms["verbose"],
+            )
 
-        tracecoeffs = trace["coeffs"]
+            tracecoeffs = trace["coeffs"]
+# failed - use the stored aperture positions
+        except:
+            fixflag=True
+
+    if fixflag==True:
+        logging.info(" Tracing failed; using fixed apertures")
+        tracecoeffs = np.full((int(ndoorders * naps), 2), 0)
+        tracecoeffs[:, 0] = np.ravel(extract.state["aperture_positions"][z, :])
 
     #
     # Store the results
@@ -201,7 +217,7 @@ def trace_apertures(
     #
 
     if parms["qa_show"] is True or parms["qa_write"] is True:
-        norders, naps = np.shape(extract.state["aperture_positions"])
+        norders, naps = np.shape(extract.state["aperture_positions"][z, :])
 
         info = trace_to_xy(
             extract.state["ordermask"],
@@ -214,7 +230,8 @@ def trace_apertures(
             verbose=parms["verbose"],
         )
 
-        if extract.state["aperture_type"] != "fixed":
+#        if extract.state["aperture_type"] != "fixed":
+        if fixflag==False:
             trace_info = {
                 "x": trace["x"],
                 "y": trace["y"],
