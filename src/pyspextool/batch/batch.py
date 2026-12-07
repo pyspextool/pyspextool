@@ -75,8 +75,8 @@ MOVING_ANGRATE = 15. # max moving rate for fixed target in arcsec/hr
 MOVING_MINTIME = 0.2 # min time for moving rate for fixed target in arcsec/hr
 SKIP_ANGSTEP = 3600. # separation in arcsec indicating this is a movement without change in name
 INSTRUMENT_DATE_SHIFT = Time('2014-07-01').mjd # date spex --> uspex
-ARC_NAME = 'arc lamp'
-FLAT_NAME = 'flat lamp'
+ARC_NAME = 'arc_lamp'
+FLAT_NAME = 'flat_lamp'
 DRIVER_DEFAULT_FILENAME = 'driver.txt'
 BACKUP_INSTRUMENT_DATA_URL = 'https://drive.google.com/drive/folders/1hxWS9a4G41qh9d_tk_eAx2aOmJrKvPe6?usp=sharing'
 BACKUP_REDUCTION_DATA_URL = 'https://drive.google.com/drive/folders/1fK345gOCKHtffluiFjPLUuRYbS7tK_yl?usp=sharing'
@@ -922,6 +922,7 @@ def processFolder(folder,verbose=False):
 # generate pandas data frame
 	dp = pd.DataFrame()
 	for k in list(hpar.keys()): dp[k] = hpar[k]
+	dp.sort_values(by='FILE',inplace=True,ignore_index=True)
 
 # some formatting cleanup on names
 	for k in ['.',',',' ']:
@@ -938,8 +939,10 @@ def processFolder(folder,verbose=False):
 
 # fix coordinate strings
 	for k in ['RA','DEC']: dp[k] = [x.strip() for x in dp[k]]
-	for i in range(len(dp)):
-		if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
+	dp['DEC'] = ['+{}'.format(x) if x[0] not in ['-','+'] else x for x in dp['DEC']]
+	dp['RA'] = ['+{}'.format(x) if x[0] not in ['+'] else x for x in dp['RA']]
+	# for i in range(len(dp)):
+	# 	if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
 #		if dp.loc[i,'RA'][0]=='+': dp.loc[i,'RA'] = dp.loc[i,'RA'][1:]
 
 # generate ISO 8601 time string and sort
@@ -1090,10 +1093,25 @@ def processFolder(folder,verbose=False):
 		dp['PROGRAM'] = [obs_sch['PROGRAM'].iloc[0]]*len(dp)
 		dp['OBSERVER'] = [obs_sch['PI'].iloc[0]]*len(dp)
 
-# No standards? throw a warning
-	dpt = dp[dp['TYPE']=='standard']
-	if len(dpt)==0: 
-		if verbose==True: logger.warning('No standards present in list; be sure to check driver file carefully')
+# Now run through standards and targets and determine if there are any odd sets/repeated ABs
+# ignore any that are clearly repeats
+	for x in ['target','standard']:
+		dps = dp[dp['TYPE']==x]
+# missing? throw a warning
+		if len(dps)==0: 
+			if verbose==True: logger.warning('No {}s present in list; be sure to check driver file carefully'.format(x))
+		else:
+			names = list(set(list(dps['NAME'])))
+			for n in names:
+				dpsel = dps[dps['NAME']==n]
+				dpsel.reset_index(inplace=True)
+				cnt = 0
+				while cnt<len(dpsel)-1:
+					if dpsel.loc[cnt,'NOD']==dpsel.loc[cnt+1,'NOD']:
+						dp.loc[dp['FILE']==dpsel.loc[cnt,'FILE'],'TYPE']='ignore'
+						logger.info(' Repeat pointing; setting file {} for source {} to ignore'.format(dpsel.loc[cnt,'FILE'],n))
+						cnt+=1
+					else: cnt+=2
 
 # No standards? throw a warning
 	dpt = dp[dp['TYPE']=='standard']

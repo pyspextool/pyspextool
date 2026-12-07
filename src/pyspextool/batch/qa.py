@@ -64,13 +64,20 @@ def nicedate(
 
 	months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']	
 	sep = ut_date.split('-')
+	output = copy.deepcopy(ut_date)
 	if len(sep)!=3: sep = ut_date.split('/')
 	if len(sep)!=3: sep = ut_date.split(' ')
-	if len(sep)!=3:
-		logger.warning(' nicedate cannot covert UT date {}'.format(ut_date))
-		return ut_date
-	else: return '{:.0f} {} {:.0f}'.format(int(sep[0]),months[int(sep[1])+1],int(sep[2]))
-
+	if len(sep)==3:
+		if int(sep[0])>1900 and int(sep[1])<12: 
+# Y-M-D	
+			try: output = '{:.0f} {} {:.0f}'.format(int(sep[0]),months[int(sep[1])-1],int(sep[2]))
+			except: pass
+		else: 
+# D/M/Y		
+			try: output = '20{:.0f} {} {:.0f}'.format(int(sep[2]),months[int(sep[0])-1],int(sep[1]))
+			except: pass
+	if output==ut_date: logger.warning(' nicedate cannot covert UT date {}'.format(ut_date))
+	return output
 
 #############################
 ##### QUALITY ASSURANCE #####
@@ -603,9 +610,9 @@ def makeQApage(
 			if len(imfiles)==0:
 				indexinfo = {'nint': setup.state['nint'], 'prefix': driver['SPECTRA_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
 				imfiles = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),fnum,indexinfo=indexinfo,exist=False)
-#				print(imfiles)
-				imfiles = list(filter(lambda x: os.path.exists(x),files))
+				imfiles = list(filter(lambda x: os.path.exists(x),imfiles))
 				label = 'single spectrum'
+#				print(imfiles)
 			if len(imfiles)>0:
 				ptxt=copy.deepcopy(single_txt)
 				ptxt = ptxt.replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0])))
