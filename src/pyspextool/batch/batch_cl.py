@@ -73,37 +73,43 @@ class runBatch():
 		parser.add_argument('--no-cals', action='store_true',default=False,
 			required=False, help='set to skip calibration file creation (otherwise happens by default')
 		parser.add_argument('--only-profile', action='store_true',default=False,
-			required=False, help='set to just extract the profiles (skip skip log or driver generation, extraction, flux/telluric calibration, stitching)')
+			required=False, help='set to just extract the profiles (skip skip log or driver generation, extraction, flux/telluric calibration, merging)')
 		parser.add_argument('--no-profile', action='store_true',default=False,
 			required=False, help='set to skip profile check (happens by default)')
 		parser.add_argument('--only-extract', action='store_true',default=False,
-			required=False, help='set to just reduce spectra (skip log or driver generation, combining, flux/telluric calibration, stitching)')
+			required=False, help='set to just reduce spectra (skip log or driver generation, combining, flux/telluric calibration, merging)')
 		parser.add_argument('--no-extract', action='store_true',default=False,
 			required=False, help='set to skip spectral extraction (otherwise happens by default)')
 		parser.add_argument('--re-extract', action='store_true',default=False,
 			required=False, help='set to re-extract spectra (skip log, driver, and calibration generation), overwriting prior extractions)')
 		parser.add_argument('--only-combine', action='store_true',default=False,
-			required=False, help='set to just combined reduced spectra (skip log or driver generation, extraction, flux/telluric calibration, stitching)')
+			required=False, help='set to just combined reduced spectra (skip log or driver generation, extraction, flux/telluric calibration, merging)')
 		parser.add_argument('--no-combine', action='store_true',default=False,
 			required=False, help='set to skip spectral file combination (otherwise happens by default)')
 		parser.add_argument('--re-combine', action='store_true',default=False,
 			required=False, help='set to recombine individual files (skip extraction) overwriting prior combined spectra')
 		parser.add_argument('--only-fluxtell', action='store_true',default=False,
-			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
+			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, merging, renaming)')
 		parser.add_argument('--no-fluxtell', action='store_true',default=False,
 			required=False, help='set to skip flux and telluric calibration (otherwise happens by default)')
+		parser.add_argument('--re-fluxtell', action='store_true',default=False,
+			required=False, help='set to recalibrate, merge, and rename (skip extraction and combining), overwriting prior calibrated spectra')
 		parser.add_argument('--only-calibrate', action='store_true',default=False,
-			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, stitching, renaming)')
+			required=False, help='set to just apply flux and telluric calibration (skip log or driver generation, extraction, combining, merging, renaming)')
 		parser.add_argument('--no-calibrate', action='store_true',default=False,
 			required=False, help='set to skip flux and telluric calibration (otherwise happens by default)')
 		parser.add_argument('--re-calibrate', action='store_true',default=False,
-			required=False, help='set to recalibrate, stitch, and rename (skip extraction and combining), overwriting prior calibrated spectra')
+			required=False, help='set to recalibrate, merge, and rename (skip extraction and combining), overwriting prior calibrated spectra')
 		parser.add_argument('--only-stitch', action='store_true',default=False,
-			required=False, help='set to just apply stitch orders (skip log or driver generation, extraction, combining, flux/telluric calibration, renaming)')
+			required=False, help='set to just apply merge orders (skip log or driver generation, extraction, combining, flux/telluric calibration, renaming)')
 		parser.add_argument('--no-stitch', action='store_true',default=False,
-			required=False, help='set to skip order stitching (otherwise happens by default)')
+			required=False, help='set to skip order merging (otherwise happens by default)')
+		parser.add_argument('--only-merge', action='store_true',default=False,
+			required=False, help='set to just apply merge orders (skip log or driver generation, extraction, combining, flux/telluric calibration, renaming)')
+		parser.add_argument('--no-merge', action='store_true',default=False,
+			required=False, help='set to skip order merging (otherwise happens by default)')
 		parser.add_argument('--only-rename', action='store_true',default=False,
-			required=False, help='set to just rename final calibrated files (skip log or driver generation, extraction, combining, flux/telluric calibration, stitching)')
+			required=False, help='set to just rename final calibrated files (skip log or driver generation, extraction, combining, flux/telluric calibration, merging)')
 		parser.add_argument('--no-rename', action='store_true',default=False,
 			required=False, help='set to skip file renaming (otherwise happen by default)')
 		parser.add_argument('--only-qa', action='store_true',default=False,
@@ -304,62 +310,65 @@ class runBatch():
 			if args['no_pause']==False: par['PAUSE'] = True
 			if args['no_cals']==True: 
 				par['CALIBRATIONS']=False
-				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = True
 			if args['no_extract']==True: 
 				par['EXTRACT']=False
-				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = True
 			if args['no_profile']==True: 
 				par['PROFILE-CHECK']=False
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = True
 			if args['no_combine']==True: 
 				par['COMBINE']=False
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','MERGE','RENAME']: par[x] = True
 			if args['no_fluxtell']==True: 
 				par['FLUXTELL']=False
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','MERGE','RENAME']: par[x] = True
 			if args['no_calibrate']==True: 
 				par['FLUXTELL']=False
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','MERGE','RENAME']: par[x] = True
 			if args['no_stitch']==True: 
-				par['STITCH']=False
+				par['MERGE']=False
 				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = True
 			if args['no_rename']==True: 
 				par['RENAME']=False
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = True
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','MERGE']: par[x] = True
 			if args['only_cals']==True: 
 				par['CALIBRATIONS']=True
-				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = False
 			if args['only_profile']==True: 
 				par['PROFILE-CHECK']=True
-				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','EXTRACT','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = False
 			if args['only_extract']==True: 
 				par['EXTRACT']=True
-				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','COMBINE','FLUXTELL','MERGE','RENAME']: par[x] = False
 			if args['only_combine']==True: 
 				par['COMBINE']=True
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','FLUXTELL','MERGE','RENAME']: par[x] = False
 			if args['only_calibrate']==True: 
 				par['FLUXTELL']=True
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','MERGE','RENAME']: par[x] = False
 			if args['only_fluxtell']==True: 
 				par['FLUXTELL']=True
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','STITCH','RENAME']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','MERGE','RENAME']: par[x] = False
 			if args['only_stitch']==True: 
-				par['STITCH']=True
+				par['MERGE']=True
 				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','RENAME']: par[x] = False
 			if args['only_rename']==True: 
 				par['RENAME']=True
-				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','STITCH']: par[x] = False
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE','FLUXTELL','MERGE']: par[x] = False
 			if args['overwrite']==True: par['OVERWRITE']=True
 			if args['re_extract']==True: 
 				for x in ['CALIBRATIONS','PROFILE-CHECK']: par[x] = False
-				for x in ['EXTRACT','COMBINE','FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
+				for x in ['EXTRACT','COMBINE','FLUXTELL','MERGE','RENAME','OVERWRITE']: par[x] = True
 			if args['re_combine']==True: 
 				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT']: par[x] = False
-				for x in ['COMBINE','FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
+				for x in ['COMBINE','FLUXTELL','MERGE','RENAME','OVERWRITE']: par[x] = True
 			if args['re_calibrate']==True: 
 				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE']: par[x] = False
-				for x in ['FLUXTELL','STITCH','RENAME','OVERWRITE']: par[x] = True
+				for x in ['FLUXTELL','MERGE','RENAME','OVERWRITE']: par[x] = True
+			if args['re_fluxtell']==True: 
+				for x in ['CALIBRATIONS','PROFILE-CHECK','EXTRACT','COMBINE']: par[x] = False
+				for x in ['FLUXTELL','MERGE','RENAME','OVERWRITE']: par[x] = True
 			par['QA_CONTINUOUS']=True
 			if args['no_qa']==True: par['QA_CONTINUOUS']=False
 			if args['quiet']==False: logger.info('\n\nReducing spectra\n\n')

@@ -74,17 +74,8 @@ def plot_spectra(
     plot_size : tuple of (float, float), optional
         A (2,) tuple giving the page size.
 
-    ytype : {'flux', 'uncertainty', 'snr', 'flux and uncertainty'}
-        Which spectrum to plot.
-
-    title : str, optional
-        The title.
-        
     line_width : float or int, default=1
         The line width value passed to maplotlib.
-
-    block : {False, True}, optional
-        Set to make the plot block access to the command line, e.g. pl.ioff().
             
     Returns
     -------

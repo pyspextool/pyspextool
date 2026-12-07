@@ -59,6 +59,19 @@ SOURCE_PARAMETERS = {
 }
 ALADIN_URL = 'aladin.cds.unistra.fr/AladinLite'
 
+def nicedate(
+	ut_date:str=''):
+
+	months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']	
+	sep = ut_date.split('-')
+	if len(sep)!=3: sep = ut_date.split('/')
+	if len(sep)!=3: sep = ut_date.split(' ')
+	if len(sep)!=3:
+		logger.warning(' nicedate cannot covert UT date {}'.format(ut_date))
+		return ut_date
+	else: return '{:.0f} {} {:.0f}'.format(int(sep[0]),months[int(sep[1])+1],int(sep[2]))
+
+
 #############################
 ##### QUALITY ASSURANCE #####
 #############################
@@ -72,7 +85,7 @@ def makeQApage(
 	options:dict={},
 #	show_options:bool=False,
 	update:bool=True,
-	setup_only:bool=False,
+	# setup_only:bool=False,
 	cals_only:bool=False,
 	overwrite:bool=False,
 	verbose:bool=ERROR_CHECKING):
@@ -148,16 +161,16 @@ def makeQApage(
 		qa_path=driver['QA_FOLDER'],
 		qa_extension=qa_parameters['PLOT_TYPE'])
 
-# updating existing index.html or starting over
 	outfile = os.path.join(qa_parameters['QA_FOLDER'],qa_parameters['FILENAME'])
-	if os.path.exists(outfile)==True and setup_only==False: 
-		f = open(outfile,'r')
-		tmp = f.readlines()
-		f.close()
-		output_text = ''.join(tmp)
-		logger.info(' updating existing QA index page at {}'.format(outfile))
-		setup_only=False
-	else: setup_only = True
+
+	# if os.path.exists(outfile)==True and setup_only==False: 
+	# 	f = open(outfile,'r')
+	# 	tmp = f.readlines()
+	# 	f.close()
+	# 	output_text = ''.join(tmp)
+	# 	logger.info(' updating existing QA index page at {}'.format(outfile))
+	# 	setup_only=False
+	# else: setup_only = True
 
 ################################
 ### IMAGES & SPECTRA FOLDERS ###
@@ -206,6 +219,9 @@ def makeQApage(
 	for x in list(driver.keys()):
 		output_text = output_text.replace('[{}]'.format(x),str(driver[x]))
 
+# nice data format
+	output_text = output_text.replace('[NICE_DATE]',nicedate(str(driver['UT_DATE'])))
+
 # list of modes
 	imodes = []
 	for x in ['STANDARDS','TARGETS']:
@@ -215,8 +231,8 @@ def makeQApage(
 			else: raise pySpextoolError(' Cannot find MODE keyword in driver file {} information'.format(x))
 	imodes = list(set(imodes))
 	imodes.sort()
-	imodes = [x+',' for x in imodes]
-	output_text = output_text.replace('[INSTRUMENT_MODES]',(''.join(imodes))[:-1])
+	imodes = [x+', ' for x in imodes]
+	output_text = output_text.replace('[INSTRUMENT_MODES]',(''.join(imodes))[:-2])
 
 # add in CSS file
 	if os.path.exists(os.path.join(qa_parameters['QA_FOLDER'],os.path.basename(qa_parameters['CSS_FILE'])))==False:
@@ -341,8 +357,7 @@ def makeQApage(
 # some naming swap outs based on old stuff
 	for x in ['TARGET_NAME','TARGET_TYPE']:
 		if x in list(obslog.columns): obslog.rename(columns={x:x.split('_')[-1]},inplace=True)
-
-
+	obslog['NAME'] = [x.replace(' ','_') for x in obslog['NAME']]
 
 # cycle through each of the science sets to fill in source information
 	if 'TARGETS' in list(driver.keys()) and 'STANDARDS' in list(driver.keys()):
@@ -387,7 +402,7 @@ def makeQApage(
 						'[<a href="https://{}/simbad/sim-coo?Coord={}&CooFrame=FK5&CooEpoch=2000&CooEqui=2000&CooDefinedFrames=none&Radius=2&Radius.unit=arcmin&submit=submit+query&CoordList=" target="_blank">SIMBAD</a>]'.format(simbad_url,desig.replace('+','%2B').replace(' ','++')))
 					stxt = stxt.replace('[SBDB]','')
 				else:
-					stxt = stxt.replace('[COORDINATE]','{} at MJD {}'.format(coord,str(sci_log['MJD'].iloc[0])))
+					stxt = stxt.replace('[TARGET_COORDINATE]','{} at MJD {}'.format(coord,str(sci_log['MJD'].iloc[0])))
 					stxt = stxt.replace('[TARGET_ALADIN_URL]','')
 					stxt = stxt.replace('[TARGET_SIMBAD_URL]','')
 					stxt = stxt.replace('[SBDB]','[<a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={}" target="_blank">JPL SBDB</a>]'.format(driver['TARGETS']['NAME'][fcntr].replace(' ','')))
@@ -400,14 +415,16 @@ def makeQApage(
 				else:
 					stxt = stxt.replace('[TARGET_SIMBAD_URL]','')
 					stxt = stxt.replace('[SBDB]','[<a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={}" target="_blank">JPL SBDB</a>]'.format(driver['TARGETS']['NAME'][fcntr].replace(' ','')))
-# bring in standard information from log - match by filename
-#			indexinfo = {'nint': setup.state['nint'], 'prefix': driver['TARGETS']['PREFIX'][i],'suffix': '', 'extension': '.fits'}
-			filebase = make_full_path('', extract_filestring(driver['TARGETS']['STD_FILES'][fcntr],'index'), indexinfo=indexinfo,exist=False)[0]
-			sci_log = obslog[obslog['FILEPREFIX']==filebase]
-			if len(sci_log)>0:
-				sci_log.reset_index(inplace=True)
-				logname = str(sci_log['NAME'].iloc[0])
-				sci_log = obslog[obslog['NAME']==logname]
+# bring in standard information from log - match by name
+			# indexinfostd = {'nint': setup.state['nint'], 'prefix': driver['TARGETS']['PREFIX'][i],'suffix': '', 'extension': '.fits'}
+			# filebase = make_full_path('', extract_filestring(driver['TARGETS']['STD_FILES'][fcntr],'index'), indexinfo=indexinfo,exist=False)[0]
+			# sci_log = obslog[obslog['FILEPREFIX']==filebase]
+			# print(fcntr,driver['TARGETS']['STD_FILES'][fcntr],filebase,sci_log,obslog[['FILE','FILEPREFIX']])
+			# raise
+			# if len(sci_log)>0:
+			# 	sci_log.reset_index(inplace=True)
+			# 	logname = str(sci_log['NAME'].iloc[0])
+			sci_log = obslog[obslog['NAME']==str(driver['TARGETS']['STD_NAME'][fcntr])]
 			if len(sci_log)>0:
 				sci_log.reset_index(inplace=True)
 				for x in ['AIRMASS','SLIT','MODE']:
@@ -560,22 +577,40 @@ def makeQApage(
 				stxt = stxt.replace('[STANDARD_TELLURIC_FILES]'.format(x),ptxt0)
 
 
-# flux calibrated file
-# try in order: named+merged, named, merged, calibrated, combined
-			imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}*{}-{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fset,driver['MERGED-ORDERS_FILE_PREFIX'],qa_parameters['PLOT_TYPE'])))
+# show best file available
+# try in order: named+merged, named, merged, calibrated, combined, single
+			tmp = fset.split(',')
+			fsetf = tmp[0].split('-')[0]+'-'+tmp[-1].split('-')[-1]
+#			print(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}_*_{}-{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fsetf,driver['MERGED-ORDERS_FILE_PREFIX'],qa_parameters['PLOT_TYPE'])))
+			imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}_*_{}-{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fsetf,driver['MERGED-ORDERS_FILE_PREFIX'],qa_parameters['PLOT_TYPE'])))
+			label = 'final merged spectrum'
 			if len(imfiles)==0:
-				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}*{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fset,qa_parameters['PLOT_TYPE'])))
+#				print(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}*{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fsetf,qa_parameters['PLOT_TYPE'])))
+				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}-{}*{}{}'.format(driver['INSTRUMENT'],driver['TARGETS']['MODE'][fcntr].lower(),fsetf,qa_parameters['PLOT_TYPE'])))
+				label = 'final spectrum'
 			if len(imfiles)==0:
-				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['MERGED-ORDERS_FILE_PREFIX'],fset,qa_parameters['PLOT_TYPE'])))
+#				print(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['MERGED-ORDERS_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE'])))
+				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['MERGED-ORDERS_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE'])))
+				label = 'final merged spectrum'
 			if len(imfiles)==0:
-				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['CALIBRATED_FILE_PREFIX'],fset,qa_parameters['PLOT_TYPE'])))
+#				print(glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE']))))
+				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['CALIBRATED_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE'])))
+				label = 'calibrated spectrum'
 			if len(imfiles)==0:
-				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fset,qa_parameters['PLOT_TYPE'])))
+#				print(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE'])))
+				imfiles = glob.glob(os.path.join(qa_parameters['QA_FOLDER'],image_folder,'{}{}{}'.format(driver['COMBINED_SPECTRA_FILE_PREFIX'],fsetf,qa_parameters['PLOT_TYPE'])))
+				label = 'combined spectrum'
+			if len(imfiles)==0:
+				indexinfo = {'nint': setup.state['nint'], 'prefix': driver['SPECTRA_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
+				imfiles = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),fnum,indexinfo=indexinfo,exist=False)
+#				print(imfiles)
+				imfiles = list(filter(lambda x: os.path.exists(x),files))
+				label = 'single spectrum'
 			if len(imfiles)>0:
 				ptxt=copy.deepcopy(single_txt)
 				ptxt = ptxt.replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0])))
 				ptxt = ptxt.replace('[IMAGE_WIDTH]',str(qa_parameters['IMAGE_WIDTH']))
-				ptxt = ptxt.replace('[IMAGE_NAME]',os.path.basename(imfiles[0]))
+				ptxt = ptxt.replace('[IMAGE_NAME]',label)
 				fitsfile = os.path.join(qa_parameters['QA_FOLDER'],spectra_folder,os.path.basename(imfiles[0]).replace(qa_parameters['PLOT_TYPE'],'.fits'))
 				if os.path.exists(fitsfile)==True:
 					ptxt = ptxt.replace('[FITS]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,os.path.basename(fitsfile)),os.path.basename(fitsfile),os.path.basename(fitsfile)))
@@ -584,8 +619,9 @@ def makeQApage(
 				if os.path.exists(csvfile)==True:
 					ptxt = ptxt.replace('[CSV]','[<a href="{}" download="{}">{}</a>]'.format(os.path.join(spectra_folder,os.path.basename(csvfile)),os.path.basename(csvfile),os.path.basename(csvfile)))
 				else: ptxt=ptxt.replace('[CSV]','')
-			else: ptxt=''
-			stxt = stxt.replace('[CALIBRATED_FILE]',ptxt)
+			else: 
+				ptxt=''
+			stxt = stxt.replace('[BEST_FILE]',ptxt)
 
 			source_insert+=stxt
 

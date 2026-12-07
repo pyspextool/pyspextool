@@ -162,7 +162,7 @@ def trace_apertures(
     # print(z)
     # print(extract.state["aperture_positions"])
     # print(extract.state["aperture_positions"][z, :])
-    
+
     # if fixflag:
     #     # Build the trace coefficients from the aperture positions
 

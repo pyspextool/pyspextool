@@ -1339,6 +1339,7 @@ def find_peaks(
                     peak_positions[i,j] = np.nanmedian(peak_positions[:,j])
                     peak_signs[i,j] = np.nanmedian(peak_signs[:,j])
                     peak_widths[i,j] = np.nanmedian(peak_widths[:,j])
+                    if doorders[i]==0: doorders[i]=1
                     if j==0: logger.info(' swapping in peak information for order {}'.format(i,j))
 
     
