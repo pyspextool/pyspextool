@@ -939,8 +939,10 @@ def processFolder(folder,verbose=False):
 
 # fix coordinate strings
 	for k in ['RA','DEC']: dp[k] = [x.strip() for x in dp[k]]
-	for i in range(len(dp)):
-		if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
+	dp['DEC'] = ['+{}'.format(x) if x[0] not in ['-','+'] else x for x in dp['DEC']]
+	dp['RA'] = ['+{}'.format(x) if x[0] not in ['+'] else x for x in dp['RA']]
+	# for i in range(len(dp)):
+	# 	if (dp['DEC'].iloc[i])[0] not in ['-','+']: dp['DEC'].iloc[i] = '+'+dp['DEC'].iloc[i]
 #		if dp.loc[i,'RA'][0]=='+': dp.loc[i,'RA'] = dp.loc[i,'RA'][1:]
 
 # generate ISO 8601 time string and sort
