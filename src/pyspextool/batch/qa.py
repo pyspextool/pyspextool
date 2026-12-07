@@ -603,9 +603,9 @@ def makeQApage(
 			if len(imfiles)==0:
 				indexinfo = {'nint': setup.state['nint'], 'prefix': driver['SPECTRA_FILE_PREFIX'],'suffix': '', 'extension': qa_parameters['PLOT_TYPE']}
 				imfiles = make_full_path(os.path.join(qa_parameters['QA_FOLDER'],image_folder),fnum,indexinfo=indexinfo,exist=False)
-#				print(imfiles)
-				imfiles = list(filter(lambda x: os.path.exists(x),files))
+				imfiles = list(filter(lambda x: os.path.exists(x),imfiles))
 				label = 'single spectrum'
+#				print(imfiles)
 			if len(imfiles)>0:
 				ptxt=copy.deepcopy(single_txt)
 				ptxt = ptxt.replace('[IMAGE]',os.path.join(image_folder,os.path.basename(imfiles[0])))
