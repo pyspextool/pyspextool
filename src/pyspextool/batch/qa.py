@@ -64,13 +64,20 @@ def nicedate(
 
 	months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']	
 	sep = ut_date.split('-')
+	output = copy.deepcopy(ut_date)
 	if len(sep)!=3: sep = ut_date.split('/')
 	if len(sep)!=3: sep = ut_date.split(' ')
-	if len(sep)!=3:
-		logger.warning(' nicedate cannot covert UT date {}'.format(ut_date))
-		return ut_date
-	else: return '{:.0f} {} {:.0f}'.format(int(sep[0]),months[int(sep[1])+1],int(sep[2]))
-
+	if len(sep)==3:
+		if int(sep[0])>1900 and int(sep[1])<12: 
+# Y-M-D	
+			try: output = '{:.0f} {} {:.0f}'.format(int(sep[0]),months[int(sep[1])-1],int(sep[2]))
+			except: pass
+		else: 
+# D/M/Y		
+			try: output = '20{:.0f} {} {:.0f}'.format(int(sep[2]),months[int(sep[0])-1],int(sep[1]))
+			except: pass
+	if output==ut_date: logger.warning(' nicedate cannot covert UT date {}'.format(ut_date))
+	return output
 
 #############################
 ##### QUALITY ASSURANCE #####

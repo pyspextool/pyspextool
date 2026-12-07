@@ -1104,7 +1104,7 @@ def processFolder(folder,verbose=False):
 				dpsel = dps[dps['NAME']==n]
 				dpsel.reset_index(inplace=True)
 				cnt = 0
-				while cnt<len(dpsel):
+				while cnt<len(dpsel)-1:
 					if dpsel.loc[cnt,'NOD']==dpsel.loc[cnt+1,'NOD']:
 						dp.loc[dp['FILE']==dpsel.loc[cnt,'FILE'],'TYPE']='ignore'
 						logger.info(' Repeat pointing; setting file {} for source {} to ignore'.format(dpsel.loc[cnt,'FILE'],n))
