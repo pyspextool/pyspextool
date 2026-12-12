@@ -294,7 +294,7 @@ def write_telluric_spectra(
     method = [config.state["telluric_method"], "Kernel creation method"]
     hdrinfo["TC_METH"] = method
 
-    if method == "deconvolution" and type == "A0 V":
+    if method[0] == "deconvolution" and type[0] == "A0V":
         value = [
             float("{:.5f}".format(config.state["max_deviation"])),
             "Telluric maxmimum % deviation of Vega-data",
@@ -307,7 +307,7 @@ def write_telluric_spectra(
         ]
         hdrinfo["TC_RMS"] = value
 
-    if method == "IP" and config.state["pixel_shift_info"] is not None:
+    if method[0] == "IP" and config.state["pixel_shift_info"] is not None:
         value = [
             float("{:.5f}".format(config.state["model_pixelshift"])),
             " Telluric model shift (pixels)",

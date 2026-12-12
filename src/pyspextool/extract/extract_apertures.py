@@ -3,7 +3,7 @@ import os
 import logging
 
 from pyspextool import config as setup
-from pyspextool.extract import config as extract
+from pyspextool.extract import config
 from pyspextool.io import toml
 from pyspextool.extract.core import extract_1dxd
 from pyspextool.io.write import write_apertures_fits
@@ -16,6 +16,7 @@ logger = logging.getLogger("pyspextool")
 
 
 def extract_apertures(
+    *,
     fix_badpixels:bool=None,
     use_meanprofile:bool=None,
     badpixel_threshold:int | float=None,
@@ -23,7 +24,8 @@ def extract_apertures(
     qa_show:bool=None,
     qa_showscale:float | int=None,
     qa_showblock:bool=None,
-    qa_write:bool=None):
+    qa_write:bool=None
+):
     
     """
     Command line function to extract spectra.
@@ -98,13 +100,13 @@ def extract_apertures(
     # Check if we can proceed.
     #
 
-    if extract.state['parameters_done'] is False:
+    if config.state['parameters_done'] is False:
 
         message = "Previous steps not complete.  Please run "+ \
             'define_aperture_parameters.'
         raise pySpextoolError(message)
 
-    if extract.state['do_all_steps'] is False:
+    if config.state['do_all_steps'] is False:
 
         #
         # Check parameters and QA keywords
@@ -154,37 +156,37 @@ def extract_apertures(
             {'setup.qa_showblock':qa_showblock}
         )
 
-        extract.state['extract_apertures_parameters'] = parms
+        config.state['extract_apertures_parameters'] = parms
 
     else:
 
-        parms = extract.state['extract_apertures_parameters']
+        parms = config.state['extract_apertures_parameters']
 
 
     #
     # Get set up
     #
 
-    optimal_extraction = True if extract.state['psf_radius'] else False 
+    optimal_extraction = True if config.state['psf_radius'] else False 
 
-    z = (extract.state['doorders'] == 1)
+    z = (config.state['doorders'] == 1)
 
     # Set up the bad pixel information
     
     if fix_badpixels:
 
         badpixelinfo = {
-            'images':np.asarray(extract.state['rectorders'])[z],
+            'images':np.asarray(config.state['rectorders'])[z],
             'usemeanprofile':parms['use_meanprofile'],
-            'mask':extract.state['bad_pixel_mask'],
+            'mask':config.state['bad_pixel_mask'],
             'thresh':parms['badpixel_threshold']
         }
         
         # Add the atmospheric transmission if a wavecal file was used.
         
-        if extract.state['wavecalfile'] is not None:
+        if config.state['wavecalfile'] is not None:
             
-            badpixelinfo['atmosphere'] = extract.state['atmosphere']
+            badpixelinfo['atmosphere'] = config.state['atmosphere']
             
         else:
             
@@ -204,18 +206,18 @@ def extract_apertures(
         badpixelinfo = None
         
         optimalinfo = {
-            'images':np.asarray(extract.state['rectorders'])[z],
-            'psfradius':extract.state['psf_radius'],
+            'images':np.asarray(config.state['rectorders'])[z],
+            'psfradius':config.state['psf_radius'],
             'usemeanprofile':parms['use_meanprofile'],
-            'mask':extract.state['bad_pixel_mask'],
+            'mask':config.state['bad_pixel_mask'],
             'thresh':parms['badpixel_threshold']
         }
         
         # Add the atmospheric transmission if a wavecal file was used.
         
-        if extract.state['wavecalfile'] is not None:
+        if config.state['wavecalfile'] is not None:
             
-            optimalinfo['atmosphere'] = extract.state['atmosphere']
+            optimalinfo['atmosphere'] = config.state['atmosphere']
             
         else:
             
@@ -229,16 +231,16 @@ def extract_apertures(
     # Do the extraction
     #
 
-    naps = len(extract.state['average_aperturesigns'])
-    norders = len(extract.state['tracecoeffs']) // naps
+    naps = len(config.state['average_aperturesigns'])
+    norders = len(config.state['tracecoeffs']) // naps
 
     message = ' Optimal ' if optimal_extraction is True else ' Sum '
     
     message = message+('extracting '+str(naps)+' apertures in '+ \
                        str(norders)+' orders')
 
-    if extract.state['bg_annulus'] is not None or \
-       extract.state['bg_regions'] is not None:
+    if config.state['bg_annulus'] is not None or \
+       config.state['bg_regions'] is not None:
         
         logging.info(message + ' (with background subtraction).')
             
@@ -247,23 +249,23 @@ def extract_apertures(
         logging.info(message + ' (without background subtraction).')
 
 
-    z = extract.state['doorders'] == True
-    extract_orders = extract.state['orders'][z]
+    z = config.state['doorders'] == True
+    extract_orders = config.state['orders'][z]
               
     spectra = extract_1dxd(
-        extract.state['workimage'],
-        extract.state['varimage'],
-        extract.state['ordermask'],
-        extract.state['wavecal'],
-        extract.state['spatcal'],
+        config.state['workimage'],
+        config.state['varimage'],
+        config.state['ordermask'],
+        config.state['wavecal'],
+        config.state['spatcal'],
         extract_orders,
-        extract.state['tracecoeffs'],
-        extract.state['aperture_radii'],
-        extract.state['average_aperturesigns'],
-        linmax_bitmask=extract.state['maskimage'],
-        bg_annulus=extract.state['bg_annulus'],
-        bg_regions=extract.state['bg_regions'],
-        bg_fitdegree=extract.state['bg_fitdegree'],
+        config.state['tracecoeffs'],
+        config.state['aperture_radii'],
+        config.state['average_aperturesigns'],
+        linmax_bitmask=config.state['maskimage'],
+        bg_annulus=config.state['bg_annulus'],
+        bg_regions=config.state['bg_regions'],
+        bg_fitdegree=config.state['bg_fitdegree'],
         badpixel_info=badpixelinfo,
         optimal_info=optimalinfo,
         progressbar=parms['verbose']
@@ -273,11 +275,11 @@ def extract_apertures(
     # Write the results to disk
     #
 
-    if extract.state['wavecalfile'] is not None:
+    if config.state['wavecalfile'] is not None:
 
         wavecalinfo = {
-            'file': extract.state['wavecalfile'],
-            'wavecaltype': extract.state['wavecaltype'],
+            'file': config.state['wavecalfile'],
+            'wavecaltype': config.state['wavecaltype'],
             'wavetype': 'vacuum'
         }
 
@@ -287,9 +289,9 @@ def extract_apertures(
 
     # Grab things all modes need
 
-    z = extract.state['doorders'] == 1    
-    xranges = extract.state['xranges'][z]
-    apertures = extract.state['aperture_positions'][z,:]
+    z = config.state['doorders'] == 1    
+    xranges = config.state['xranges'][z]
+    apertures = config.state['aperture_positions'][z,:]
     norders = np.sum(z)
     
     # Now go mode by mode
@@ -302,14 +304,14 @@ def extract_apertures(
         "extract_apertures_qafile_bbeamfullpath": None,
         }
 
-    if extract.state['reduction_mode'] == 'A':
+    if config.state['reduction_mode'] == 'A':
         
         # Get file information
 
-        hdrinfo = extract.state['hdrinfo'][0]
+        hdrinfo = config.state['hdrinfo'][0]
         aimage = hdrinfo['FILENAME'][0]
         sky = 'None'
-        abeam_fullpath = extract.state['outputfiles_fullpaths'][0]
+        abeam_fullpath = config.state['outputfiles_fullpaths'][0]
         bbeam_fullpath = None
         
         # Write ther results
@@ -319,31 +321,32 @@ def extract_apertures(
             xranges,
             aimage,
             sky,
-            extract.state['flat_fullname'],
-            extract.state['flat_fielded'],                    
-            extract.state['naps'],
+            config.state['flat_fullname'],
+            config.state['flat_fielded'],                    
+            config.state['naps'],
             extract_orders,
             hdrinfo,
             apertures,
-            extract.state['aperture_radii'],
-            extract.state['plate_scale'],
-            extract.state['slith_pix'],
-            extract.state['slith_arc'],
-            extract.state['slitw_pix'],
-            extract.state['slitw_arc'],
-            extract.state['resolvingpower'],
-            extract.state['xunits'],
-            extract.state['yunits'],
-            extract.state['latex_xunits'],
-            extract.state['latex_yunits'],
-            extract.state['latex_xlabel'],
-            extract.state['latex_ylabel'],
-            extract.state['latex_ulabel'],                  
+            config.state['aperture_radii'],
+            config.state['trace_doorders'],
+            config.state['plate_scale'],
+            config.state['slith_pix'],
+            config.state['slith_arc'],
+            config.state['slitw_pix'],
+            config.state['slitw_arc'],
+            config.state['resolvingpower'],
+            config.state['xunits'],
+            config.state['yunits'],
+            config.state['latex_xunits'],
+            config.state['latex_yunits'],
+            config.state['latex_xlabel'],
+            config.state['latex_ylabel'],
+            config.state['latex_ulabel'],                  
             setup.state['version'],
             abeam_fullpath,
-            bg_annulus=extract.state['bg_annulus'],
-            bg_regions=extract.state['bg_regions'],
-            bg_fitdegree=extract.state['bg_fitdegree'],
+            bg_annulus=config.state['bg_annulus'],
+            bg_regions=config.state['bg_regions'],
+            bg_fitdegree=config.state['bg_fitdegree'],
             wavecalinfo=wavecalinfo,
             optimal_info=optimalinfo,
             badpixel_info=badpixelinfo,
@@ -354,29 +357,30 @@ def extract_apertures(
         
     # Now go mode by mode
 
-    if extract.state['reduction_mode'] == 'A-B':
+    if config.state['reduction_mode'] == 'A-B':
 
         abeam_fullpath = None
         bbeam_fullpath = None        
         
         # Are there positive apertures?
 
-        z_pos = extract.state['average_aperturesigns'] == 1
+        z_pos = config.state['average_aperturesigns'] == 1
         pos_naps = int(np.sum(z_pos))
         if pos_naps != 0:
             
             # Get file information
             
-            hdrinfo = extract.state['hdrinfo'][0]
+            hdrinfo = config.state['hdrinfo'][0]
             aimage = hdrinfo['FILENAME'][0]
-            sky = extract.state['hdrinfo'][1]['FILENAME'][0]
-            abeam_fullpath = extract.state['outputfiles_fullpaths'][0]
+            sky = config.state['hdrinfo'][1]['FILENAME'][0]
+            abeam_fullpath = config.state['outputfiles_fullpaths'][0]
 
             # Now get the indices for the spectra array
             
             full_apsign = np.tile(
-                extract.state['average_aperturesigns'], 
-                norders)
+                config.state['average_aperturesigns'], 
+                norders
+            )
 
             z = (np.where(full_apsign == 1))[0]
             pos_spectra = [spectra[i] for i in z]
@@ -388,31 +392,32 @@ def extract_apertures(
                 xranges,
                 aimage,
                 sky,
-                extract.state['flat_fullname'],
-                extract.state['flat_fielded'],                
+                config.state['flat_fullname'],
+                config.state['flat_fielded'],                
                 pos_naps,
                 extract_orders,
                 hdrinfo,
                 apertures,
-                extract.state['aperture_radii'],
-                extract.state['plate_scale'],
-                extract.state['slith_pix'],
-                extract.state['slith_arc'],
-                extract.state['slitw_pix'],
-                extract.state['slitw_arc'],
-                extract.state['resolvingpower'],
-                extract.state['xunits'],
-                extract.state['yunits'],
-                extract.state['latex_xunits'],
-                extract.state['latex_yunits'],
-                extract.state['latex_xlabel'],
-                extract.state['latex_ylabel'],
-                extract.state['latex_ulabel'],
+                config.state['aperture_radii'],
+                config.state['trace_doorders'],
+                config.state['plate_scale'],
+                config.state['slith_pix'],
+                config.state['slith_arc'],
+                config.state['slitw_pix'],
+                config.state['slitw_arc'],
+                config.state['resolvingpower'],
+                config.state['xunits'],
+                config.state['yunits'],
+                config.state['latex_xunits'],
+                config.state['latex_yunits'],
+                config.state['latex_xlabel'],
+                config.state['latex_ylabel'],
+                config.state['latex_ulabel'],
                 setup.state['version'],
                 abeam_fullpath,
-                bg_annulus=extract.state['bg_annulus'],
-                bg_regions=extract.state['bg_regions'],
-                bg_fitdegree=extract.state['bg_fitdegree'],
+                bg_annulus=config.state['bg_annulus'],
+                bg_regions=config.state['bg_regions'],
+                bg_fitdegree=config.state['bg_fitdegree'],
                 wavecalinfo=wavecalinfo,
                 optimal_info=optimalinfo,
                 badpixel_info=badpixelinfo,
@@ -423,21 +428,21 @@ def extract_apertures(
 
         # Are there negative apertures?
 
-        z_neg = extract.state['average_aperturesigns'] == -1
+        z_neg = config.state['average_aperturesigns'] == -1
         neg_naps = int(np.sum(z_neg))
         if neg_naps != 0:
 
             # Get file information
             
-            hdrinfo = extract.state['hdrinfo'][1]
+            hdrinfo = config.state['hdrinfo'][1]
             aimage = hdrinfo['FILENAME'][1]
-            sky = extract.state['hdrinfo'][0]['FILENAME'][0]
-            bbeam_fullpath = extract.state['outputfiles_fullpaths'][1]
+            sky = config.state['hdrinfo'][0]['FILENAME'][0]
+            bbeam_fullpath = config.state['outputfiles_fullpaths'][1]
 
             # Now get the indices for the spectra array
             
             full_apsign = np.tile(
-                extract.state['average_aperturesigns'], 
+                config.state['average_aperturesigns'], 
                 norders)
 
             z = (np.where(full_apsign == -1))[0]
@@ -450,31 +455,32 @@ def extract_apertures(
                 xranges,
                 aimage,
                 sky,
-                extract.state['flat_fullname'],
-                extract.state['flat_fielded'],
+                config.state['flat_fullname'],
+                config.state['flat_fielded'],
                 neg_naps,
                 extract_orders,
                 hdrinfo,
                 apertures,
-                extract.state['aperture_radii'],
-                extract.state['plate_scale'],
-                extract.state['slith_pix'],
-                extract.state['slith_arc'],
-                extract.state['slitw_pix'],
-                extract.state['slitw_arc'],
-                extract.state['resolvingpower'],
-                extract.state['xunits'],
-                extract.state['yunits'],
-                extract.state['latex_xunits'],
-                extract.state['latex_yunits'],
-                extract.state['latex_xlabel'],
-                extract.state['latex_ylabel'],
-                extract.state['latex_ulabel'],                 
+                config.state['aperture_radii'],
+                config.state['trace_doorders'],
+                config.state['plate_scale'],
+                config.state['slith_pix'],
+                config.state['slith_arc'],
+                config.state['slitw_pix'],
+                config.state['slitw_arc'],
+                config.state['resolvingpower'],
+                config.state['xunits'],
+                config.state['yunits'],
+                config.state['latex_xunits'],
+                config.state['latex_yunits'],
+                config.state['latex_xlabel'],
+                config.state['latex_ylabel'],
+                config.state['latex_ulabel'],                 
                 setup.state['version'],
                 bbeam_fullpath,
-                bg_annulus=extract.state['bg_annulus'],
-                bg_regions=extract.state['bg_regions'],
-                bg_fitdegree=extract.state['bg_fitdegree'],
+                bg_annulus=config.state['bg_annulus'],
+                bg_regions=config.state['bg_regions'],
+                bg_fitdegree=config.state['bg_fitdegree'],
                 wavecalinfo=wavecalinfo,
                 optimal_info=optimalinfo,
                 badpixel_info=badpixelinfo,
@@ -486,7 +492,7 @@ def extract_apertures(
     if parms['verbose'] is True:
         
         message = (' Wrote file(s)'
-                   +', '.join(extract.state['outputfiles_fullnames'])
+                   +', '.join(config.state['outputfiles_fullnames'])
                    +' to proc/.\n'
                    )
 
@@ -542,7 +548,7 @@ def extract_apertures(
 
             fullpath = os.path.join(
                 setup.state['qa_path'],
-                extract.state['outputfiles_rootnames'][0]+\
+                config.state['outputfiles_rootnames'][0]+\
                 setup.plots['qa_extension']
             )
 
@@ -562,7 +568,7 @@ def extract_apertures(
 
             fullpath = os.path.join(
                 setup.state['qa_path'],
-                extract.state['outputfiles_rootnames'][1]+\
+                config.state['outputfiles_rootnames'][1]+\
                 setup.plots['qa_extension'])
 
             outputs["extract_apertures_qafile_bbeamfullpath"] = fullpath
@@ -581,6 +587,6 @@ def extract_apertures(
     # Set the done variable
     #
 
-    extract.state['extract_done'] = True
+    config.state['extract_done'] = True
 
     return outputs
