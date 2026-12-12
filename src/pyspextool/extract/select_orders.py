@@ -3,30 +3,46 @@ import logging
 import os
 
 from pyspextool import config as setup
-from pyspextool.extract import config as extract
+from pyspextool.extract import config
 
 from pyspextool.extract.core import combine_aperturesigns
 from pyspextool.io import toml
 from pyspextool.io.check import check_parameter
 from pyspextool.io.files import extract_filestring
 from pyspextool.plot.plot_profiles import plot_profiles
+from pyspextool.utils.arrays import trim_nan
 from pyspextool.pyspextoolerror import pySpextoolError
 
 
 def select_orders(
-        include: int | str | list = None,
-        exclude: int | str | list = None,
-        verbose: bool = None,
-        qa_show: bool = None,
-        qa_showscale: float | int = None,
-        qa_showblock: bool = None,
-        qa_write: bool = None,
+    *,
+    testsnr_psAminB: bool = None,
+    include: int | str | list = None,
+    exclude: int | str | list = None,
+    snr_threshold: int | float = None,
+    ybuffer: int = None,
+    verbose: bool = None,
+    qa_show: bool = None,
+    qa_showscale: float | int = None,
+    qa_showblock: bool = None,
+    qa_write: bool = None,
 ):
     """
-    To set which orders are to be traced and extracted
+    To determine/set which orders are to be extracted
+
+    The user can either manually exclude/include orders or have the routine
+    exclude orders with low S/N in their spatial profiles.
 
     Parameters
     ----------
+    testsnr_psAminB : {False, True}, optional
+        Set to True to test whether the peaks identified in the profiles
+        using have enough S/N ratio.  If set to True, then the keyword 
+        `method_info` in extract.identify_apertures must be `psA-B`.  The 
+        function assumes the profile contains a single point source that has 
+        been pair subtracted resulting in a positive and negative peak.  
+        Furthermore, it assumes each peak resides in only one half of the slit.
+
     include : int, list, str, optional
         If the type is int, the single order to include.
         If the type is list, a list of integer orders to include.
@@ -37,29 +53,53 @@ def select_orders(
         If the type is list, a list of integer orders to include.
         If the type is str, a str giving the orders, e.g. '1-3,4,5'.
 
-    qa_show : {None, True, False}
-        Set to True/False to override config.state['qa_show'] in the
-        pyspextool config file.  If set to True, quality assurance
-        plots will be interactively generated.
+    snr_threshold : int, float, None
+        The S/N threshold under which an order is identified as not
+        containing enough flux for extraction.  Set to None to default to
+        the user or package .toml value.
 
-    qa_showsize : tuple, default=(6,6)
-        A (2,) tuple giving the plot size that is passed to matplotlib as,
-        pl.figure(figsize=(qa_showsize)) for the interactive plot.
-
-    qa_write : {None, True, False}
-        Set to True/False to override config.state['qa_write'] in the
-        pyspextool config file.  If set to True, quality assurance
-        plots will be written to disk.
+    ybuffer : int, None
+        The number of pixels on the edge of the orders to ignore when
+        identifying the peaks.  Useful as sometimes there is a downturn
+        that can mess with the finding routine.  If set to None, then the
+        value defaults to the user or package .toml file.
 
     verbose : {None, True, False}
-        Set to True/False to override config.state['verbose'] in the
-        pyspextool config file.
+        Set to None to default to the user or package .toml value.
+        Set to True to report updates to the command line.
+        Set to False to not report updates to the command line.
+
+    qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to show a QA plot on the screen.
+        Set to False to not show a QA plot on the screen.
+
+    qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to write a QA plot to disk
+        Set to False to not write a QA plot to disk.
+
+    qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to block the screen QA plot.
+        Set to False to not block the screen QA plot.
+
+    qa_showscale : float or int, default None
+        The scale factor by which to increase or decrease the default size of
+        the plot window.  This does NOT affect plots written to disk.
+
+        Set to None to default to the user or package .toml value.
+
 
     Returns
     -------
     dict
         `"select_orders_qafile_extractedprofiles_fullpath"`: str, default None
             The fullpath to the profile QA plot.
+
+    Notes
+    -----
+    Only one of `test_snr`, `include`, or `exclude` can be not None.  if test_snr 
 
 
     Examples
@@ -74,76 +114,83 @@ def select_orders(
     """
 
     #
-    # Check if we can proceed
+    # Do standard checks
     #
 
-    if extract.state["apertures_done"] is False:
-        message = " Previous steps not complete.  Please run identify_apertures."
+    # Check if we can proceed
+
+
+    if config.state["apertures_done"] is False:
+        message = (
+            " Previous steps not complete.  Please run identify_apertures."
+        )
         raise pySpextoolError(message)
 
-    outputs = {"select_orders_qafile_extractedprofiles_fullpath":None}
+    outputs = {"select_orders_qafile_extractedprofiles_fullpath": None}
 
-# masking out as this prevents order selection
-    # if extract.state['identify_apertures_parameters']['method_info'] == 'stdA-B':
-    #     return outputs
-
-    if include is None and exclude is None:
-
-        return outputs
-
-    if extract.state['do_all_steps'] is True:
-
-        return outputs
-    
-    #
     # Check parameters and QA keywords
-    #
 
     # fmt: off
+
+    check_parameter('select_orders', 'testsnr_psAminB', 
+                    testsnr_psAminB, ['NoneType', 'bool'])
         
     check_parameter('select_orders', 'include', 
                     include, ['NoneType', 'int', 'list', 'str'])
-    
+
     check_parameter('select_orders', 'exclude', 
                     exclude, ['NoneType', 'int', 'list', 'str'])
-    
+
+    check_parameter('select_orders', 'snr_threshold', 
+                    snr_threshold, ['NoneType', 'int','float'])
+
+    check_parameter('select_orders', 'ybuffer', 
+                    ybuffer, ['NoneType', 'int'])
+
     check_parameter('select_orders', 'verbose', 
                     verbose, ['NoneType', 'bool'])
-    
+
     check_parameter('select_orders', 'qa_write', 
                     qa_write, ['NoneType', 'bool'])
-    
+
     check_parameter('select_orders', 'qa_show', 
                     qa_show, ['NoneType', 'bool'])
-    
+
     check_parameter('select_orders', 'qa_showscale', 
                     qa_showscale, ['int', 'float','NoneType'])
-    
+
     check_parameter('select_orders', 'qa_showblock', 
                     qa_showblock, ['NoneType', 'bool'])
-    
+
     # fmt: on
 
-    #
+    # Bail if not needed.
+
+    if include is None and exclude is None and testsnr_psAminB is False:
+        return outputs
+
+    if config.state["do_all_steps"] is True:
+        return outputs
+
+    # Make sure multiple operations were not requested.
+
+    if sum(x is not None for x in (include, exclude, testsnr_psAminB)) != 1:
+        message = "Select only one of `include`, `exclude`, `testsnr_psAminB`."
+        raise pySpextoolError(message)
+
     # Check user parameters against defaults
-    #
-        
+
     parms = toml.compare_user2toml(
         setup.state["toml_parameters"],
+        {"extract.select_orders.testsnr_psAminB": testsnr_psAminB},
+        {"extract.select_orders.ybuffer": ybuffer},
+        {"extract.select_orders.snr_threshold": snr_threshold},
         {"setup.verbose": verbose},
         {"setup.qa_write": qa_write},
         {"setup.qa_show": qa_show},
         {"setup.qa_showscale": qa_showscale},
         {"setup.qa_showblock": qa_showblock},
     )
-
-    #
-    # Ensure only one optional argument is passed
-    #
-
-    if include is not None and exclude is not None:
-        message = "Cannot use keywords `include` and `exclude` at the " + "same time."
-        raise pySpextoolError(message)
 
     #
     # Update command line if requested.
@@ -155,9 +202,54 @@ def select_orders(
     # Do the checks
     #
 
-    if include is None and exclude is None:
-        doorders = np.full(extract.state["norders"], 1, dtype=int)
+    doorders = np.full(config.state["norders"], 1, dtype=int)
 
+    if parms["testsnr_psAminB"] is True:
+
+        if config.state["aperture_type"] != "psA-B":
+
+            message = (
+                "The keyword `method_info` in extract.identify_apertures "
+                "must be `psA-B` in order to set `test_snr` to True here."
+            )
+            raise pySpextoolError(message)
+
+        # Loop over the orders
+
+        for i in range(config.state["norders"]):
+            angles = config.state["profiles"][i]["angles"]
+            profile = config.state["profiles"][i]["profile"]
+            unc = config.state["profiles"][i]["uncertainty"]
+
+            # Trim NaNs
+
+            good = trim_nan(profile)
+            angles = angles[good]
+            profile = profile[good]
+            unc = unc[good]
+
+            # Remove `ybuffer` pixels
+
+            angles = angles[parms["ybuffer"] + 1 : -(parms["ybuffer"] + 1)]
+            profile = profile[parms["ybuffer"] + 1 : -(parms["ybuffer"] + 1)]
+            unc = unc[parms["ybuffer"] + 1 : -(parms["ybuffer"] + 1)]
+
+            # is there enough S/N?
+
+            meanangle = np.mean([np.max(angles), np.min(angles)])
+            mask = angles <= meanangle
+
+            maxsnr_bottom = np.max(np.abs(profile / unc)[mask])
+            maxsnr_top = np.max(np.abs(profile / unc)[~mask])
+
+            if (
+                maxsnr_bottom < parms["snr_threshold"]
+                or maxsnr_top < parms["snr_threshold"]
+            ):
+                # No it does not.
+
+                doorders[i] = 0
+    #
     if include is not None:
         if isinstance(include, int) is True:
             include = np.array(include, dtype=int)
@@ -170,7 +262,7 @@ def select_orders(
 
         # Find the overlap
 
-        doorders = np.isin(extract.state["orders"], include)
+        doorders = np.isin(config.state["orders"], include)
 
         # Test to make sure they are orders you are allowed work with
 
@@ -190,7 +282,7 @@ def select_orders(
 
         # Find the overlap
 
-        doorders = ~np.isin(extract.state["orders"], exclude)
+        doorders = ~np.isin(config.state["orders"], exclude)
 
         # Test to make sure they are orders you are allowed work with
 
@@ -202,7 +294,7 @@ def select_orders(
     # Set the doorders variable
     #
 
-    extract.state["doorders"] = doorders
+    config.state["doorders"] = doorders
 
     #
     # Update the aperture signs
@@ -210,11 +302,11 @@ def select_orders(
 
     z = doorders == 1
 
-    results = combine_aperturesigns(extract.state["aperture_signs"][z, :])
+    results = combine_aperturesigns(config.state["aperture_signs"][z, :])
     average_aperturesigns = results[0]
     label_aperturesigns = results[1]
 
-    extract.state["average_aperturesigns"] = average_aperturesigns
+    config.state["average_aperturesigns"] = average_aperturesigns
 
     message = " Aperture signs are (" + label_aperturesigns + ")."
     logging.info(message)
@@ -225,10 +317,10 @@ def select_orders(
 
     if parms["qa_show"] is True:
         plot_profiles(
-            extract.state["profiles"],
-            extract.state["slith_arc"],
+            config.state["profiles"],
+            config.state["slith_arc"],
             doorders,
-            aperture_positions=extract.state["aperture_positions"],
+            aperture_positions=config.state["aperture_positions"],
             plot_number=setup.plots["profiles"],
             profilestack_max=setup.plots["profilestack_max"],
             profile_size=setup.plots["profile_size"],
@@ -238,9 +330,8 @@ def select_orders(
         )
 
     if parms["qa_write"] is True:
-
         filename = (
-            extract.state["qa_filename"]
+            config.state["qa_filename"]
             + "_extractedprofiles"
             + setup.plots["qa_extension"]
         )
@@ -248,10 +339,10 @@ def select_orders(
         fullpath = os.path.join(setup.state["qa_path"], filename)
 
         plot_profiles(
-            extract.state["profiles"],
-            extract.state["slith_arc"],
+            config.state["profiles"],
+            config.state["slith_arc"],
             doorders,
-            aperture_positions=extract.state["aperture_positions"],
+            aperture_positions=config.state["aperture_positions"],
             profilestack_max=setup.plots["profilestack_max"],
             profile_size=setup.plots["profile_size"],
             font_size=setup.plots["font_size"],
@@ -264,6 +355,6 @@ def select_orders(
     # Set the done variable
     #
 
-    extract.state["select_done"] = True
+    config.state["select_done"] = True
 
     return outputs

@@ -18,6 +18,7 @@ from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.utils.interpolate import linear_interp1d
 from pyspextool.setup_utils import mishu # pooch class for caching files
 
+logger = logging.getLogger("pyspextool")
 
 def load_standard(
     standardfile_fullname: str,

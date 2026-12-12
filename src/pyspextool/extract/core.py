@@ -978,15 +978,15 @@ def find_lines_1dxd(
 
 
 
-def find_peaks(
-        profiles:list,
-        method_info:dict,
-        fwhm:int | float=0.8,
-        ybuffer:int=1):
+def find_spatialprofile_peaks(
+    profiles:list,
+    method_info:dict,
+    fwhm:int | float=0.8,
+    ybuffer:int=1
+):
     
     """
     To determine the locations of peaks in spatial profiles
-
 
     Parameters
     ----------
@@ -1009,8 +1009,7 @@ def find_peaks(
 
         'value' : int, float, list, ndarray, NoneType
 
-            If 'method' is 'stdA-B' then `value` gives the S/N threshold 
-            under which an order is considered to have no signal.  
+            If 'method' is 'psA-B' then `value` is None.
 
             If `method` is 'auto' then `value` is the number of peaks to find.
 
@@ -1065,17 +1064,21 @@ def find_peaks(
     # Check parameters
     #
 
-    check_parameter('find_peaks', 'profiles', 
+    # fmt: off
+
+    check_parameter('find_spatialprofile_peaks', 'profiles', 
                     profiles, 'list')
 
-    check_parameter('find_peaks', 'method_info', 
+    check_parameter('find_spatialprofile_peaks', 'method_info', 
                     method_info, 'dict')
 
-    check_parameter('find_peaks', 'fwhm', 
+    check_parameter('find_spatialprofile_peaks', 'fwhm', 
                     fwhm, ['int', 'float'])
 
-    check_parameter('find_peaks', 'ybuffer', 
+    check_parameter('find_spatialprofile_peaks', 'ybuffer', 
                     ybuffer, 'int')            
+
+    # fmt: on
     
     # Get the number of orders
 
@@ -1086,7 +1089,7 @@ def find_peaks(
     # Run things by the type of method requested
     #
 
-    if method_info['method'] == 'stdA-B':
+    if method_info['method'] == 'psA-B':
 
         # Create output arrays
 
@@ -1117,43 +1120,22 @@ def find_peaks(
             profile = profile[ybuffer+1:-(ybuffer+1)]            
             unc = unc[ybuffer+1:-(ybuffer+1)]            
 
-            # is there enough S/N?
-            
-            meanangle = np.mean([np.max(angles),np.min(angles)])
-            mask = angles <= meanangle
-
-            maxsnr_bottom = np.max(np.abs(profile/unc)[mask])
-            maxsnr_top = np.max(np.abs(profile/unc)[~mask])
-                              
-            if (maxsnr_bottom < method_info['value'] or
-                maxsnr_top < method_info['value']):
-  
-                # No it does not.
-
-                doorders[i] = 0
-                continue
-
             # Ok, do the fit and store the results
 
             result = fit_psab_profile(
                 angles,
                 profile,
                 unc,
-                fwhm)
+                fwhm
+            )
 
             if result['goodfit'] is True:
             
                 for j in range(npeaks):
 
                     peak_positions[i, j] = result['parms'][3*j+1]
-#                peak_positions[i, 1] = result['parms'][4]
-                
                     peak_widths[i, j] = result['parms'][3*j+2]
-#                peak_widths[i, 1] = result['parms'][5]
-                
                     peak_signs[i, j] = result['ap{:.0f}_sign'.format(j+1)]
-#                peak_signs[i, 1] = result['ap2_sign']
-
 
     if method_info['method'] == 'auto':
 
@@ -1240,7 +1222,7 @@ def find_peaks(
 
             angles = profiles[i]['angles']
             profile = profiles[i]['profile']
-            unc = unc[i]['uncertainty']
+            unc = profiles[i]['uncertainty']
 
             # Trim NaNs
 
@@ -1377,7 +1359,8 @@ def fit_psab_profile(
         seeing:float,
         background:str='linear',
         ignore_optimizewarning:bool=False,
-        robust:dict=None):
+        robust:dict=None
+):
 
     """
     To (robustly) fit 2 peaks in 1D data.

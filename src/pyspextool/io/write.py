@@ -10,47 +10,203 @@ from pyspextool.fit.polyfit import poly_1d, poly_2d
 
 
 def write_apertures_fits(
-    spectra,
-    xranges,
-    aimage,
-    sky,
-    flat,
-    flat_fielded,
-    naps,
-    orders,
-    header_info,
-    aperture_positions,
-    aperture_radii,
-    plate_scale,
-    slith_pix,
-    slith_arc,
-    slitw_pix,
-    slitw_arc,
-    resolving_power,
-    xunits,
-    yunits,
-    latex_xunits,
-    latex_yunits,
-    latex_xlabel,
-    latex_ylabel,
-    latex_ulabel,
-    version,
-    output_fullpath,
-    wavecalinfo=None,
-    bg_annulus=None,
-    bg_regions=None,
-    bg_fitdegree=None,
-    optimal_info=None,
-    badpixel_info=None,
-    overwrite=True,
-    verbose=True,
+    spectra:list,
+    xranges:npt.ArrayLike,
+    aimagefile_fullname:str,
+    skyordarkfile_fullname:str,
+    flatfile_fullname:str,
+    flat_fielded:bool,
+    naps:int,
+    orders:npt.ArrayLike,
+    header_info:dict,
+    aperture_positions:npt.ArrayLike,
+    aperture_radii:npt.ArrayLike,
+    trace_doorders:npt.ArrayLike,
+    plate_scale:float,
+    slith_pix:float,
+    slith_arc:float,
+    slitw_pix:float,
+    slitw_arc:float,
+    resolving_power:float,
+    xunits:str,
+    yunits:str,
+    latex_xunits:str,
+    latex_yunits:str,
+    latex_xlabel:str,
+    latex_ylabel:str,
+    latex_ulabel:str,
+    version:str,
+    outputfile_fullpath:str,
+    wavecalinfo:dict=None,
+    bg_annulus:float=None,
+    bg_regions:list=None,
+    bg_fitdegree:int=None,
+    optimal_info:dict=None,
+    badpixel_info:dict=None,
+    overwrite:bool=True,
+    verbose:bool=True,
 ):
     """
     To write a spextool spectral FITS file to disk
 
     Parameters
     ----------
+    spectra: list
+    An (norders*naps,) list of (nwavelengths,4,norders*naps) ndarrays.
 
+    xranges : ndarray
+
+    aimagefile_fullname : str
+        The full name (with .fits) of the A image filename.
+
+    skyordarkfile_fullname : str, None
+        The full name (with .fits) of the sky or dark image.
+    
+    flatfile_fullname : str
+            The full name (with .fits) of the flat field image.
+
+    naps : int
+        The number of apertures extracted.
+
+    orders : ndarray
+        An (norders,) array of order numbers.
+
+    header_info : dict
+        
+    aperture_positions : ndarray
+        A (norders, naps) array of aperture positions in arcseconds.  By 
+        pySpextool convention, aperture_positions[0,0] is the aperture 
+        closest to the bottom of the slit.  
+
+    aperture_radii : ndarray
+        An (norders, naps) array of aperture radii in arcseconds.  
+
+    trace_doorders : ndarray of int
+        An (trace_norders,) array.  
+        1=aperture was traced
+        0=aperture was fixed.
+
+    plate_scale : float
+        The plate scale in arcseconds per pixels.
+
+    slith_pix : int
+        The nominal slit height in pixels.
+
+    slith_arc : arc
+        The slit height in arcseconds.
+
+    slitw_pix : int
+        The slit width in pixels.
+
+    slitw_arc : arc
+        The slit width in arcseconds.
+
+    resolving_power : float
+        The average resolving power of the spectra.
+
+    xunits: str
+        A units of the x axis, e.g. um
+
+    yunits : str
+        The units of the y axis, e.g. Wm-2um-1
+
+    latex_xunits : str 
+        The units of the x axis in latex, e.g. $\mu$m.
+
+    latex_yunits : str
+        The units of the y axis in latex, e.g. Wm$^{-2}$$\mu$m$^{-1}$    
+
+    latex_xlabel : str
+        The x axis label, e.g. Wavelength ($\mu$m).
+        
+    latex_ylabel : str
+        The y axis label for the intensity, 
+        e.g. $f_\lambda$ (Wm$^{-2}$$\mu$m$^{-1}$)    
+
+    latex_ulabel : str
+        The y axis label for the uncertainty, 
+        e.g. $f_\lambda$ (Wm$^{-2}$$\mu$m$^{-1}$)    
+
+    version : str
+        The pySpextool version that reduced the spectrum.
+
+    outputfile_fullpath : str
+        The full path for the output file.
+
+    wavecalinfo : dict, optional
+
+    bg_annulus : list, default None
+        If given, background regions will be defined as a 1D annulus.  That
+        is, `bg_annulus`[0] is the start radius and `bg_annulus`[1] is the
+        width of the 1D annulus.
+
+    bg_regions : str, default None
+        If given, background regions will be defined based on values passed
+        by the user.  For example, `bg_regions`='1-2,14-15' will have a
+        background region from 1-2 (units of `angles`) and 14-15 (units of
+        `angles`).        
+
+    bg_fitdegree : int, optional
+        The polynomial fit degree of the background.
+
+    optimal_info : dict, optional
+        'images' : ndarray
+            An (norders,) array of rectified order dictionaries
+
+                'image': ndarray
+                    An (nangles, nwavelengths) profile array of an rectified 
+                    order.
+
+                'angle': ndarray
+                    An (nangles,) array of spatial angles.
+
+                'wavelength': ndarray
+                    An (nangles,) array of wavelengths.
+                
+        'psfradius' : int or float
+            The radius for the PSF in arcseconds.
+
+        'usemeanprofile' : {False, True}    
+             Set to True to use the mean profile for all wavelengths.
+
+        'mask' : ndarray
+             An (nrows, ncols) array giving the location of bad pixels. 
+             1 = good
+             0 = bad
+
+        'thresh' : float or int
+             The sigma threshold to identify bad pixels.
+    
+    badpixel_info : dict, optional
+
+        'images' : ndarray
+            An (norders,) array of rectified order dictionaries.  
+
+                'image': ndarray
+                    An (nangles, nwavelengths) profile array of an rectified 
+                    order.
+
+                'angle': ndarray
+                    An (nangles,) array of spatial angles.
+
+                'wavelength': ndarray
+                    An (nangles,) array of wavelengths.
+
+        'usemeanprofile' : {False, True}    
+             Set to True to use the mean profile for all wavelengths.
+
+        'mask' : ndarray
+             An (nrows, ncols) array giving the location of bad pixels. 
+             1 = good
+             0 = bad
+
+        'thresh' : float or int
+             The sigma threshold to identify bad pixels.    
+
+    verbose : {True, False}
+        Set to True for verbosity.
+        Set to False for silence.
+  
     Returns
     -------
     None.  Writes FITS files to disk.
@@ -70,17 +226,23 @@ def write_apertures_fits(
     check_parameter('write_apertures_fits', 'xranges', 
                     xranges, 'ndarray')
 
-    check_parameter('write_apertures_fits', 'aimage', 
-                    aimage, 'str')
+    check_parameter('write_apertures_fits', 'aimagefile_fullname', 
+                    aimagefile_fullname, 'str')
 
-    check_parameter('write_apertures_fits', 'flat', 
-                    flat, 'str')
+    check_parameter('write_apertures_fits', 'skyordarkfile_fullname', 
+                    skyordarkfile_fullname, ['str','NoneType'])
+
+    check_parameter('write_apertures_fits', 'flatfile_fullname', 
+                    flatfile_fullname, 'str')
+
+    check_parameter('write_apertures_fits', 'flat_fielded', 
+                    flat_fielded, 'bool')
 
     check_parameter('write_apertures_fits', 'naps', 
                     naps, 'int')
 
     check_parameter('write_apertures_fits', 'orders', 
-                    orders, ['int', 'list', 'ndarray'])
+                    orders, 'ndarray')
 
     check_parameter('write_apertures_fits', 'header_info', 
                     header_info, 'dict')
@@ -89,7 +251,10 @@ def write_apertures_fits(
                     aperture_positions, 'ndarray')
 
     check_parameter('write_apertures_fits', 'aperture_radii', 
-                    aperture_radii, ['int', 'float', 'ndarray'])
+                    aperture_radii, 'ndarray')
+
+    check_parameter('write_apertures_fits', 'trace_doorders', 
+                    trace_doorders, 'ndarray')
 
     check_parameter('write_apertures_fits', 'plate_scale', 
                     plate_scale, 'float')
@@ -130,8 +295,8 @@ def write_apertures_fits(
     check_parameter('write_apertures_fits', 'version', 
                     version, 'str')
 
-    check_parameter('write_apertures_fits', 'output_fullpath',
-                    output_fullpath, 'str')
+    check_parameter('write_apertures_fits', 'outputfile_fullpath',
+                    outputfile_fullpath, 'str')
 
     check_parameter('write_apertures_fits', 'optimal_info', 
                     optimal_info, ['NoneType', 'dict'])
@@ -141,9 +306,6 @@ def write_apertures_fits(
 
     check_parameter('write_apertures_fits', 'wavecalinfo', 
                     wavecalinfo, ['dict', 'NoneType'])
-
-    check_parameter('write_apertures_fits', 'overwrite', 
-                    overwrite, 'bool')
 
     check_parameter('write_apertures_fits', 'verbose', 
                     verbose, 'bool')
@@ -212,14 +374,17 @@ def write_apertures_fits(
 
     hdr["MODULE"] = ("extract", " Creation module")
     hdr["VERSION"] = (version, " pySpextool version")
-    hdr["AIMAGE"] = (aimage, " A image")
-    hdr["SKYORDRK"] = (sky, " Sky or dark image")
-    hdr["FLAT"] = (flat, " Flat field image")
+    hdr["AIMAGE"] = (aimagefile_fullname, " A image")
+    hdr["SKYORDRK"] = (skyordarkfile_fullname, " Sky or dark image")
+    hdr["FLAT"] = (flatfile_fullname, " Flat field image")
     hdr["FLFIELD"] = (flat_fielded, " Flat fielded?")
 
     if wavecalinfo is not None:
         hdr["WAVECAL"] = (wavecalinfo["file"], " Wavecal file")
-        hdr["WCTYPE"] = (wavecalinfo["wavecaltype"], " Wavelength calibration type ")
+        hdr["WCTYPE"] = (
+            wavecalinfo["wavecaltype"], 
+            " Wavelength calibration type "
+        )
         hdr["WAVETYPE"] = (wavecalinfo["wavetype"], " Wavelength type")
 
     hdr["NORDERS"] = (norders, " Number of orders")
@@ -237,24 +402,43 @@ def write_apertures_fits(
 
     for i in range(norders):
         name = "APOSO" + str(orders[i]).zfill(3)
-        comment = " Aperture positions (arcseconds) for order " + str(orders[i]).zfill(
-            3
+        comment = (
+            " Aperture positions (arcseconds) for order "
+            + str(orders[i]).zfill(3)
         )
         val = ",".join([str(round(elem, 4)) for elem in aperture_positions[i]])
         hdr[name] = (val, comment)
 
         name = "ARADO" + str(orders[i]).zfill(3)
-        comment = " Aperture radii (arcseconds) for order " + str(orders[i]).zfill(3)
+        comment = (
+            " Aperture radii (arcseconds) for order " 
+            + str(orders[i]).zfill(3)
+        )
         val = ",".join([str(round(elem, 3)) for elem in aperture_radii[i, :]])
         hdr[name] = (val, comment)
+
+    # Add the trace information
+
+    for i in range(norders):
+
+        name = "TRCO" + str(orders[i]).zfill(3)
+        comment = (" Order "+str(orders[i]).zfill(3)+" traced?")
+        hdr[name] = (bool(trace_doorders[i]), comment)
+
 
     # Deal with the background info
 
     if bg_annulus is not None:
         hdr["BGSUB"] = (True, " Background subtraction?")
         hdr["BGREGS"] = (None, " Background regions (arcseconds)")
-        hdr["BGSTART"] = (bg_annulus[0], " Background annulus start (arcseconds)")
-        hdr["BGWIDTH"] = (bg_annulus[1], " Background annulus width (arcseconds)")
+        hdr["BGSTART"] = (
+            bg_annulus[0], 
+            " Background annulus start (arcseconds)"
+        )
+        hdr["BGWIDTH"] = (
+            bg_annulus[1], 
+            " Background annulus width (arcseconds)"
+        )
         hdr["BGFITDEG"] = (bg_fitdegree, " Background fit degree")
 
     elif bg_regions is not None:
@@ -354,9 +538,9 @@ def write_apertures_fits(
 
     # Set the file name for the spectra file and write
 
-    hdr["FILENAME"] = (os.path.basename(output_fullpath), " File name")
+    hdr["FILENAME"] = (os.path.basename(outputfile_fullpath), " File name")
 
-    fits.writeto(output_fullpath, array, hdr, overwrite=overwrite)
+    fits.writeto(outputfile_fullpath, array, hdr, overwrite=True)
 
 
 def write_flat_fits(
