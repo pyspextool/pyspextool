@@ -195,7 +195,7 @@ def load_standard(
     # Set default things
 
     config.state['standard_rv'] = 0.0
-    config.state['vega_pixelshift'] = 0.0
+    config.state['model_pixelshift'] = 0.0
 
     #
     # Load and store the hydrogen lines

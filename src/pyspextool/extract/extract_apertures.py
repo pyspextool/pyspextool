@@ -158,10 +158,17 @@ def extract_apertures(
 
         config.state['extract_apertures_parameters'] = parms
 
+        # Set Verbosity
+
+        if parms["verbose"] is True:
+            logger.setLevel(logging.INFO)
+            
+        else:
+            logger.setLevel(logging.ERROR)
+            
     else:
 
         parms = config.state['extract_apertures_parameters']
-
 
     #
     # Get set up

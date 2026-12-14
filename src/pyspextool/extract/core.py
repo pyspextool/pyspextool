@@ -1005,11 +1005,11 @@ def find_spatialprofile_peaks(
 
     method_info : dict
 
-        'method' : {'stdA-B', 'auto', 'guess', 'fixed'}
+        'method' : {'psAminB', 'auto', 'guess', 'fixed'}
 
         'value' : int, float, list, ndarray, NoneType
 
-            If 'method' is 'psA-B' then `value` is None.
+            If 'method' is 'psAminB' then `value` is None.
 
             If `method` is 'auto' then `value` is the number of peaks to find.
 
@@ -1054,7 +1054,7 @@ def find_spatialprofile_peaks(
     
     Notes
     -----
-    'psA-B' assumes that there observation is of a single point source that 
+    'psAminB' assumes that there observation is of a single point source that 
     has been pair subtracted resulting in a positive and negative aperture.
     Furthermore, it assumes each aperture resides in only one half of the slit.
     
@@ -1089,7 +1089,7 @@ def find_spatialprofile_peaks(
     # Run things by the type of method requested
     #
 
-    if method_info['method'] == 'psA-B':
+    if method_info['method'] == 'psAminB':
 
         # Create output arrays
 

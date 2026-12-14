@@ -55,7 +55,7 @@ write_rectified_orders=false
 robust_sigma_threshold=8
 
 [extract.identify_apertures]
-method_info='psA-B'
+method_info='psAminB'
 ybuffer=3
 
 [extract.select_orders]

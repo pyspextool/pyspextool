@@ -1,14 +1,13 @@
 import numpy as np
 import logging
 import os
-from pyspextool.io import toml
 
 from pyspextool import config as setup
+from pyspextool.io import toml
+from pyspextool.io.check import check_parameter
 from pyspextool.extract import config as extract
 from pyspextool.extract.core import find_spatialprofile_peaks
 from pyspextool.extract.core import combine_aperturesigns
-from pyspextool.io.check import check_parameter
-from pyspextool.io.toml import compare_user2toml
 from pyspextool.plot.plot_profiles import plot_profiles
 from pyspextool.pyspextoolerror import pySpextoolError
 
@@ -16,6 +15,7 @@ logger = logging.getLogger("pyspextool")
 
 
 def identify_apertures(
+    *,
     method_info: list | str = None,
     seeing_fwhm: int | float = None,
     ybuffer: int = None,
@@ -31,9 +31,9 @@ def identify_apertures(
     Parameters
     ----------
     method_info : list, str, None
-        A str: must be 'psA-B'.  This method assumes the profile contains 
-        a single point source that has been pair subtracted resulting in a 
-        positive and negative peak.  Furthermore, it assumes each peak 
+        A str: must be 'psAminB'.  This method assumes the profile contains
+        a single point source that has been pair subtracted resulting in a
+        positive and negative peak.  Furthermore, it assumes each peak
         resides in only one half of the slit.
 
         or
@@ -55,7 +55,7 @@ def identify_apertures(
     seeing_fwhm: float, None
         The approximate FWHM (in units of arcseconds) of the peaks to be
         identified.  If set to None, then the value defaults to the
-        user or package .toml file.  Only used if `method` is 'psA-B',
+        user or package .toml file.  Only used if `method` is 'psAminB',
         'auto' or 'guess'.
 
     ybuffer : int, None
@@ -92,11 +92,13 @@ def identify_apertures(
 
     Returns
     -------
-    outputs
-        `"identify_apertures_qafile_profiles_fullpath"` : str, default None
+    dict
+        "identify_apertures_qafile_profiles_fullpath" : str, default None
             The fullpath to the profile QA plot.
 
-        `"identify_apertures_qafile__extractedprofiles_fullpath"` : str, default None
+        "identify_apertures_qafile_extractedprofiles_fullpath" : str,
+            default None
+
             The fullpath to the extracted profile QA plot.  At this step, it is
             the same as `"identify_apertures_qafile_profiles_fullpath"` but is
             created here in case select_orders is not run.
@@ -124,7 +126,7 @@ def identify_apertures(
 
             check_parameter('identify_apertures', 'method_info[0]', 
                             method_info[0], 'str', 
-                            possible_values=['psA-B','auto','guess','fixed'])
+                            possible_values=['psAminB','auto','guess','fixed'])
 
         check_parameter('identify_apertures', 'seeing_fwhm', 
                         seeing_fwhm, ['int', 'float', 'NoneType'])
@@ -192,10 +194,10 @@ def identify_apertures(
 
     # Start by identifying the user-requested method
 
-    if parms["method_info"] == "psA-B":
+    if parms["method_info"] == "psAminB":
         # We need to get the S/N limit
 
-        request = {"method": "psA-B", "value": None}
+        request = {"method": "psAminB", "value": None}
 
     elif parms["method_info"][0] == "auto":
         request = {
@@ -227,7 +229,6 @@ def identify_apertures(
     # Store the results
 
     aperture_positions = results["peak_positions"]
-    aperture_widths = results["peak_widths"]
     aperture_signs = results["peak_signs"]
     doorders = results["doorders"]
 

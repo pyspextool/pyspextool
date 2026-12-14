@@ -4,14 +4,15 @@ import os
 
 from pyspextool import config as setup
 from pyspextool.extract import config
-
-from pyspextool.extract.core import combine_aperturesigns
 from pyspextool.io import toml
 from pyspextool.io.check import check_parameter
 from pyspextool.io.files import extract_filestring
+from pyspextool.extract.core import combine_aperturesigns
 from pyspextool.plot.plot_profiles import plot_profiles
 from pyspextool.utils.arrays import trim_nan
 from pyspextool.pyspextoolerror import pySpextoolError
+
+logger = logging.getLogger("pyspextool")
 
 
 def select_orders(
@@ -37,10 +38,10 @@ def select_orders(
     ----------
     testsnr_psAminB : {False, True}, optional
         Set to True to test whether the peaks identified in the profiles
-        using have enough S/N ratio.  If set to True, then the keyword 
-        `method_info` in extract.identify_apertures must be `psA-B`.  The 
-        function assumes the profile contains a single point source that has 
-        been pair subtracted resulting in a positive and negative peak.  
+        using have enough S/N ratio.  If set to True, then the keyword
+        `method_info` in extract.identify_apertures must be `psAminB`.  The
+        function assumes the profile contains a single point source that has
+        been pair subtracted resulting in a positive and negative peak.
         Furthermore, it assumes each peak resides in only one half of the slit.
 
     include : int, list, str, optional
@@ -99,7 +100,8 @@ def select_orders(
 
     Notes
     -----
-    Only one of `test_snr`, `include`, or `exclude` can be not None.  if test_snr 
+    Only one of `test_snr`, `include`, or `exclude` can be not None.
+    if test_snr
 
 
     Examples
@@ -118,7 +120,6 @@ def select_orders(
     #
 
     # Check if we can proceed
-
 
     if config.state["apertures_done"] is False:
         message = (
@@ -192,9 +193,15 @@ def select_orders(
         {"setup.qa_showblock": qa_showblock},
     )
 
-    #
-    # Update command line if requested.
-    #
+    # Set Verbosity
+
+    if parms["verbose"] is True:
+        logger.setLevel(logging.INFO)
+
+    else:
+        logger.setLevel(logging.ERROR)
+
+    # Update command line
 
     logging.info(" Selecting orders for extraction.")
 
@@ -205,12 +212,10 @@ def select_orders(
     doorders = np.full(config.state["norders"], 1, dtype=int)
 
     if parms["testsnr_psAminB"] is True:
-
-        if config.state["aperture_type"] != "psA-B":
-
+        if config.state["aperture_type"] != "psAminB":
             message = (
                 "The keyword `method_info` in extract.identify_apertures "
-                "must be `psA-B` in order to set `test_snr` to True here."
+                "must be `psAminB` in order to set `test_snr` to True here."
             )
             raise pySpextoolError(message)
 

@@ -34,6 +34,7 @@ def extract(
     seeing_fwhm:int | float=None,
     profile_ybuffer:int=None,
     profile_snrthreshold:int=None,
+    profile_testsnr_psAminB:bool=None,
     aperture_signs:list=None,
     include_orders:int | str | list=None,
     exclude_orders:int | str | list=None,
@@ -82,7 +83,7 @@ def extract(
         extraction is done in pixel space.
 
     identifyapertures_info : list, str, None
-        A str which currently must be 'stdA-B'.
+        A str which currently must be 'psAminB'.
 
         or
 
@@ -153,15 +154,23 @@ def extract(
         user or package .toml file.  Only used if `method` is 'stdA-b', 
         'auto' or 'guess'.  
 
-    snr_threshold : int, float, None
+    profile_snrthreshold : int, float, None
         The S/N threshold under which an order is identified as not 
         containing enough flux for extraction.  
 
-    ybuffer : int, None
+    profile_ybuffer : int, None
         The number of pixels on the edge of the orders to ignore when 
         identifying the peaks.  Useful as sometimes there is a downturn 
         that can mess with the finding routine.  If set to None, then the 
         value defaults to the user or package .toml file.
+
+    profile_testsnr_psAminB : {False, True}, optional
+        Set to True to test whether the peaks identified in the profiles
+        using have enough S/N ratio.  If set to True, then the keyword
+        `method_info` in extract.identify_apertures must be `psAminB`.  The
+        function assumes the profile contains a single point source that has
+        been pair subtracted resulting in a positive and negative peak.
+        Furthermore, it assumes each peak resides in only one half of the slit.
 
     aperture_signs : list, optional
         If given, an (naps,) list of aperture signs, e.g. '-','+' that will
@@ -254,43 +263,48 @@ def extract(
     Returns
     -------
     dict
-        `"load_image_qafile_image_fullpath"`: list of str, default None
+        "load_image_qafile_image_fullpath": list of str, default None
             The fullpath to the the QA plot.
 
-        `"load_image_fitsfile_rectifiedorders_fullpath"` : list of str, default None
+        "load_image_fitsfile_rectifiedorders_fullpath" : list of str, 
+            default None
             The full paths to the rectified orders QA plot.
     
-        `"make_profiles_qafile_profiles_fullpath"`: list of str, default None
+        "make_profiles_qafile_profiles_fullpath": list of str, default None
             The fullpath to the QA plot.
 
-        `"identify_apertures_qafile_profiles_fullpath"` : str, default None
+        "identify_apertures_qafile_profiles_fullpath" : str, default None
             The fullpath to the profile QA plot.
 
-        `"identify_apertures_qafile__extractedprofiles_fullpath"` : str, default None
+        "identify_apertures_qafile__extractedprofiles_fullpath" : str, 
+            default None
+
             The fullpath to the extracted profile QA plot.  At this step, it is 
             the same as `"identify_apertures_qafile_profiles_fullpath"` but is 
             created here in case select_orders is not run. 
 
-        `"select_orders_qafile_extractedprofiles_fullpath"`: list of str, default None
+        "select_orders_qafile_extractedprofiles_fullpath": list of str, 
+            default None
+
             The fullpath to the profile QA plot.
 
-        `"trace_apertures_qafile_trace_fullpath"` : list of str, default None
+        "trace_apertures_qafile_trace_fullpath" : list of str, default None
             The full path to the QA plot for the tracing.
 
-        `"define_aperture_parameters_qafile_extractedprofiles_fullpath"` : str, 
+        "define_aperture_parameters_qafile_extractedprofiles_fullpath" : str, 
             default None
             The full paths to the aperture parameter definition QA plot.    
 
-        `"extract_apertures_fitsfile_abeamfullpath"` : list of str, default None
+        "extract_apertures_fitsfile_abeamfullpath" : list of str, default None
             The full path to the A beam FITS file.
 
-        `"extract_apertures_fitsfile_bbeamfullpath"` : list of str, default None
+        "extract_apertures_fitsfile_bbeamfullpath" : list of str, default None
             The full path to the B beam FITS file.
 
-        `"extract_apertures_qafile_abeamfullpath"` : list of str, default None
+        "extract_apertures_qafile_abeamfullpath" : list of str, default None
             The full path to the A beam QA file.
 
-        `"extract_apertures_qafile_bbeamfullpath"` : list of str, default None
+        "extract_apertures_qafile_bbeamfullpath" : list of str, default None
             The full path to the B beam QA file.
 
     """
@@ -350,6 +364,9 @@ def extract(
 
     check_parameter('extract', 'profile_snrthreshold', 
                     profile_snrthreshold, ['int', 'float', 'NoneType'])
+
+    check_parameter('extract', 'profile_testsnr_psAminB', 
+                    profile_testsnr_psAminB, ['NoneType', 'bool'])
 
     check_parameter('extract', 'aperture_signs', 
                     aperture_signs, ['list', 'NoneType'])
@@ -425,8 +442,9 @@ def extract(
         {'extract.load_image.correct_nonlinearity':correct_nonlinearity},
         {'extract.load_image.write_rectified_orders':write_rectified_orders},
         {'extract.identify_apertures.method_info':identifyapertures_info},
-        {'extract.identify_apertures.snr_threshold':profile_snrthreshold},
         {'extract.identify_apertures.ybuffer':profile_ybuffer},
+        {'extract.select_orders.snr_threshold':profile_snrthreshold},
+        {"extract.select_orders.testsnr_psAminB":profile_testsnr_psAminB},
         {"extract.trace_apertures.fit_degree": trace_fitdegree},
         {"extract.trace_apertures.step_size": trace_stepsize},
         {"extract.trace_apertures.summation_width": trace_summationwidth},
@@ -548,6 +566,8 @@ def extract(
         # Select orders
 
         output4 = select_orders(
+            testsnr_psAminB=parms['testsnr_psAminB'],
+            snr_threshold=parms['snr_threshold'],
             include=include_orders,
             exclude=exclude_orders,
             verbose=parms['verbose'],
