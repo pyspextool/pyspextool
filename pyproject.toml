@@ -11,14 +11,14 @@ classifiers = [
 ]
 dependencies = [
     "astropy<8",
-    "scipy",
+    "scipy<1.18",
     "matplotlib",
     "numpy <2.0",
-    "pandas",
+    "pandas<3.1",
     "git-lfs",
     "astroquery >0.4.8",
     "specutils>=2.0",
-    "regions",
+    "regions<0.12",
     "dust_extinction",
     "jinja2",
     "pooch",
