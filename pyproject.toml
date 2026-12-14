@@ -17,7 +17,7 @@ dependencies = [
     "pandas",
     "importlib_resources; python_version < '3.11'",
     "git-lfs",
-    "astroquery >0.4.8",
+    "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version: needs Simbad.find_mirror (astropy/astroquery#3701)
     "specutils",
     "regions",
     "dust_extinction",
@@ -45,6 +45,7 @@ include-package-data = true
 [tool.pytest.ini_options]
 markers = [
     "slow: mark test as slow",
+    "simbad: test needs a live connection to SIMBAD (skipped if no mirror is reachable)",
 ]
 
 [tool.coverage.run]
