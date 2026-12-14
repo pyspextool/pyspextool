@@ -8,9 +8,9 @@ Python code to reduce data obtained with the SpeX spectrograph.
    Follow Steps 0-2 of the [Astropy Workshop Setup instructions](https://github.com/astropy/astropy-workshop/tree/main/00-Install_and_Setup) to install WSL (for Windows) and install conda with miniforge.
 
 
-2) Make a `pyspextool` conda environment with Python 3.13. (pySpextool requires Python 3.11 or newer.)
+2) Make a `pyspextool` conda environment with Python 3.12. (pySpextool requires Python 3.11 or 3.12.)
    ```
-   conda create -n pyspextool python=3.13
+   conda create -n pyspextool python=3.12
    ```
 
 3) Activate the new environment
@@ -77,7 +77,7 @@ You will also need `pytest` and the test data in order to run the tests.
 
 2) Clone the fork to your computer.
 
-3) Make and activate a dedicated virtual environment, ideally with Python 3.13 (the minimum supported version is 3.11).
+3) Make and activate a dedicated virtual environment, ideally with Python 3.12 (supported versions are 3.11 and 3.12).
 
 4) Install and editable version of `pyspextool` and install the extra packages needed for testing and developing. In the` pyspextool/` direcotry:
    ```

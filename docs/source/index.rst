@@ -20,9 +20,9 @@ Installation
 
 1. Setup your computer and install miniforge if you haven't already: Follow Steps 0-2 of the `Astropy Workshop Setup instructions <https://github.com/astropy/astropy-workshop/tree/main/00-Install_and_Setup>`_ to install WSL (if using Windows) and to install conda with miniforge.
 
-2. Make a ``pyspextool`` conda environment with Python 3.13 (pySpextool requires Python 3.11 or newer)::
+2. Make a ``pyspextool`` conda environment with Python 3.12 (pySpextool requires Python 3.11 or 3.12)::
    
-      conda create -n pyspextool python=3.13
+      conda create -n pyspextool python=3.12
 
 3. Activate the new environment::
    
