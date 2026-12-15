@@ -235,7 +235,7 @@ def read_telluric_file(
             dict['Order Number'] = int(tmp[0])
             dict['Fit Range'] = ast.literal_eval(tmp[1])
             dict['Line IDs'] = ast.literal_eval(tmp[2])
-            idx = np.in1d(ascii_hlineids, np.array(dict['Line IDs']))
+            idx = np.isin(ascii_hlineids, np.array(dict['Line IDs']))
             dict['Lines'] = list(waves[idx])
             dict['Poly Degree'] = int(tmp[3])
             dict['Fit Tolerance'] = float(tmp[4])

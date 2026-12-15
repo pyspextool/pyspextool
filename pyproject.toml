@@ -10,17 +10,17 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
-    "astropy",
-    "scipy",
-    "matplotlib",
-    "numpy",
-    "pandas",
+    "astropy>=6.1",
+    "scipy>=1.13",
+    "matplotlib>=3.8.4",
+    "numpy>=2.0",
+    "pandas>=2.2.2",
     "importlib_resources; python_version < '3.11'",
     "git-lfs",
     "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version: needs Simbad.find_mirror (astropy/astroquery#3701)
-    "specutils",
-    "regions",
-    "dust_extinction",
+    "specutils>=2.0",
+    "regions>=0.9",
+    "dust_extinction>=1.5",
     "jinja2",
     "pooch",
 ]

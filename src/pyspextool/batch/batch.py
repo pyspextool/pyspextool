@@ -26,7 +26,8 @@ import os
 import ast
 import glob
 import pandas as pd
-pd.set_option('mode.chained_assignment',None) # suppress pandas warnings
+if pd.__version__.startswith('2.'): # the option does nothing from pandas 3.0 on
+	pd.set_option('mode.chained_assignment',None) # suppress pandas warnings
 import numpy as np
 import re
 import shutil
@@ -735,8 +736,8 @@ def processFolder(folder,verbose=False):
 	dp['MJD'] = [Time(d,format='isot', scale='utc').mjd for d in dp['DATETIME']]
 	dp['INSTRUMENT'] = ['spex']*len(dp)
 	if dp.loc[0,'MJD']>INSTRUMENT_DATE_SHIFT: dp['INSTRUMENT'] = ['uspex']*len(dp)
-	dp.sort_values('DATETIME',inplace=True)
-	dp.reset_index(inplace=True,drop=True)
+	dp = dp.sort_values('DATETIME')
+	dp = dp.reset_index(drop=True)
 
 # ignore certain modes
 	dp.loc[dp['MODE'].isin(IGNORE_MODES),'TARGET_TYPE'] = 'ignore'
@@ -755,7 +756,7 @@ def processFolder(folder,verbose=False):
 	if len(altnames)<=1: dp['ALTNAME'] = dp['SHORTNAME']
 	for x in DEFAULT_TARGET_NAMES:
 		dps = dp[dp['TARGET_NAME']==x]
-		dps.reset_index(inplace=True)
+		dps = dps.reset_index()
 		if len(dps)>0:
 			for i in range(len(dps)):
 				dp.loc[dp['FILE']==dps.loc[i,'FILE'],'TARGET_NAME'] = dps.loc[i,'ALTNAME']
@@ -785,9 +786,9 @@ def processFolder(folder,verbose=False):
 
 	for n in names:
 		dps = dp[dp['TARGET_NAME']==n]
-		dps.reset_index(inplace=True)
+		dps = dps.reset_index()
 		dpsa = dps[dps['BEAM']=='A']
-		dpsa.reset_index(inplace=True)
+		dpsa = dpsa.reset_index()
 		if len(dpsa)>1:	
 #			try:
 			pos1 = SkyCoord(dpsa.loc[0,'RA']+' '+dpsa.loc[0,'DEC'],unit=(u.hourangle, u.deg))
@@ -818,7 +819,7 @@ def processFolder(folder,verbose=False):
 	mjd = dp.loc[0,'MJD']
 	obs_sch = obs_sch[obs_sch['MJD START']<mjd]
 	obs_sch = obs_sch[obs_sch['MJD END']>mjd]
-	obs_sch.reset_index(inplace=True)
+	obs_sch = obs_sch.reset_index()
 	if len(obs_sch)>0:
 		dp['PROGRAM'] = [obs_sch.loc[0,'PROGRAM']]*len(dp)
 		dp['OBSERVER'] = [obs_sch.loc[0,'PI']]*len(dp)
@@ -915,7 +916,7 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 # FIX FOR PATHOLOGICAL CASE WHERE NO TARGET NAMES ARE GIVEN
 	if 'TARGET_NAME' in list(dpout.columns) and 'TARGET_TYPE' in list(dpout.columns):
 		dpouts = dpout[dpout['TARGET_TYPE'] != 'calibration']
-		dpouts.reset_index(inplace=True)
+		dpouts = dpouts.reset_index()
 		tnames = list(set(list(dpouts['TARGET_NAME'])))
 		tnames = [str(x) for x in tnames]
 		if len(tnames)==1 and len(dpouts)>50:
@@ -939,12 +940,12 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 	for x in SIMBAD_COLS.keys(): sb.add_votable_fields(SIMBAD_COLS[x][0])
 	if use_simbad:
 		dpouts = dpout[dpout['TARGET_TYPE'] != 'calibration']
-		dpouts.reset_index(inplace=True)
+		dpouts = dpouts.reset_index()
 		tnames = list(set(list(dpouts['TARGET_NAME'])))
 		tnames = [str(x) for x in tnames]
 		for i,tnm in enumerate(tnames):
 			dpsel = dpout[dpout['TARGET_NAME']==tnm]
-			dpsel.reset_index(inplace=True)
+			dpsel = dpsel.reset_index()
 			if len(dpsel)>0:
 				src_coord = SkyCoord(dpsel.loc[0,'RA']+' '+dpsel.loc[0,'DEC'],unit=(u.hourangle, u.deg))
 				t_match = sb.query_region(src_coord,radius=SIMBAD_RADIUS)
@@ -955,18 +956,18 @@ def writeLog(dp,log_file='',options={},verbose=ERROR_CHECKING):
 						if 'otype' in list(dp_match.columns):
 							swap = {}
 							for x in list(dp_match.columns): swap[x] = x.upper()
-							dp_match.rename(columns=swap,inplace=True)
+							dp_match = dp_match.rename(columns=swap)
 # astroquery fix: ==0.4.7 was FLUX_B, >0.4.7 was B 
 						if 'V' in list(dp_match.columns):
 							swap = {}
 							for x in list(SIMBAD_COLS.keys()): 
 								if 'MAG' in x: swap[SIMBAD_COLS[x][1].replace('FLUX_','')] = SIMBAD_COLS[x][1]
-							dp_match.rename(columns=swap,inplace=True)
+							dp_match = dp_match.rename(columns=swap)
 						for x in SIMBAD_EXCLUDE: dp_match = dp_match[dp_match['OTYPE']!=x]
 					if len(dp_match)>0:
-						dp_match.reset_index(inplace=True)
+						dp_match = dp_match.reset_index()
 						dp_match['SIMBAD_SEP'] = [src_coord.separation(SkyCoord(str(dp_match.loc[lp,'RA']),str(dp_match.loc[lp,'DEC']),unit=(u.degree,u.degree))).arcsecond for lp in np.arange(len(dp_match))]
-						dp_match.sort_values('SIMBAD_SEP',inplace=True,ignore_index=True)
+						dp_match = dp_match.sort_values('SIMBAD_SEP',ignore_index=True)
 						for x in list(SIMBAD_COLS.keys()):
 							dpout.loc[dpout['TARGET_NAME']==tnm,x] = str(dp_match.loc[0,SIMBAD_COLS[x][1]])
 						dpout.loc[dpout['TARGET_NAME']==tnm,'SIMBAD_SEP'] = '{:.2f}'.format(dp_match.loc[0,'SIMBAD_SEP'])
@@ -1306,16 +1307,16 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # set up default prefixes for flats and arcs
 	dps = dpc[dpc['TARGET_NAME']==FLAT_NAME]
-	dps.reset_index(inplace=True)
+	dps = dps.reset_index()
 	if len(dps)>0: driver_param['FLAT_FILE_PREFIX'] = dps.loc[0,'PREFIX']
 	else: logging.info(' WARNING: found no flat field frames')
 	dps = dpc[dpc['TARGET_NAME']==ARC_NAME]
-	dps.reset_index(inplace=True)
+	dps = dps.reset_index()
 	if len(dps)>0: driver_param['ARC_FILE_PREFIX'] = dps.loc[0,'PREFIX']
 	else: logging.info(' WARNING: found no arc frames')
 	dps = dpc[dpc['TARGET_NAME']!=FLAT_NAME]
 	dps = dps[dps['TARGET_NAME']!=ARC_NAME]
-	dps.reset_index(inplace=True)
+	dps = dps.reset_index()
 	if len(dps)>0: driver_param['SCIENCE_FILE_PREFIX'] = dps.loc[0,'PREFIX']
 	else: logging.info(' WARNING: found no science files')
 
@@ -1347,7 +1348,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 # NOTE - NEED TO ADDRESS CASE WHERE WE HAVE MULTIPLE SETS OF FLATS AND SEPARATE OUT
 	cal_sets=''
 	dpcal = dpc[dpc['TARGET_TYPE']=='calibration']
-	dpcal.reset_index(inplace=True)
+	dpcal = dpcal.reset_index()
 	fnum = np.array(dpcal['FILE NUMBER'])
 	calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
 	calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
@@ -1360,11 +1361,11 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	for m in srcmodes:
 		dpstd = dpc[dpc['MODE']==m]
 		dpstd = dpstd[dpstd['TARGET_TYPE']=='standard']
-		dpstd.reset_index(inplace=True)
+		dpstd = dpstd.reset_index()
 		stdshnm = list(set(list(dpstd['TARGET_NAME'])))
 		for snm in stdshnm:
 			dpstdx = dpstd[dpstd['TARGET_NAME']==snm]
-			dpstdx.reset_index(inplace=True)
+			dpstdx = dpstdx.reset_index()
 			fnum = np.array(dpstdx['FILE NUMBER'])
 			calf1 = fnum[np.where(np.abs(fnum-np.roll(fnum,1))>1)]
 			calf2 = fnum[np.where(np.abs(fnum-np.roll(fnum,-1))>1)]
@@ -1379,13 +1380,13 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # observations
 	dps = dpc[dpc['TARGET_TYPE']=='target']
-	dps.reset_index(inplace=True)
+	dps = dps.reset_index()
 	tnames = list(set(list(dps['TARGET_NAME'])))
 	tnames = [str(x) for x in tnames]
 	fnums = []
 	for n in tnames:
 		dps = dpc[dpc['TARGET_NAME']==n]
-		dps.reset_index(inplace=True)
+		dps = dps.reset_index()
 		fnums.append(int(dps.loc[0,'FILE NUMBER']))
 	tnames = [x for _,x in sorted(zip(fnums,tnames))]
 
@@ -1407,13 +1408,13 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	for n in tnames:
 		dps = dpc[dpc['TARGET_NAME']==n]
 		dps = dps[dps['TARGET_TYPE']=='target']
-		dps.reset_index(inplace=True)
+		dps = dps.reset_index()
 		src_coord = SkyCoord(dps.loc[0,'RA']+' '+dps.loc[0,'DEC'],unit=(u.hourangle, u.deg))
 
 # loop over modes
 		for m in srcmodes:
 			dpsrc = dps[dps['MODE']==m]
-			dpsrc.reset_index(inplace=True)
+			dpsrc = dpsrc.reset_index()
 			if len(dpsrc)>1:
 				line='{}\t{}\t{}-ps\t{}\t{}\t{}'.format(OBSERVATION_SET_KEYWORD,str(m),str(dpsrc.loc[0,'FIXED-MOVING']),OBSERVATION_PARAMETERS_REQUIRED['TARGET_REDUCTION_MODE'],n,str(dpsrc.loc[0,'PREFIX']))
 #			print(n,m,np.array(dpsrc['FILE NUMBER']),numberList(np.array(dpsrc['FILE NUMBER'])))
@@ -1421,7 +1422,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # assign calibrations
 				dpcals = dpcal[dpcal['MODE']==m]
-				dpcals.reset_index(inplace=True)
+				dpcals = dpcals.reset_index()
 				if len(dpcals)==0: 
 					if verbose==True: logging.info('WARNING: no calibration files associated with mode {}'.format(dpsrc.loc[0,'MODE']))
 					cs = cal_sets.split(',')[0]
@@ -1436,7 +1437,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 # assign flux stds based on closest in airmass (0.2), time (2 hr) and position (10 degree) for first std in set
 				dpstds = dpc[dpc['TARGET_TYPE']=='standard']
 				dpstds = dpstds[dpstds['MODE']==m]
-				dpstds.reset_index(inplace=True)
+				dpstds = dpstds.reset_index()
 #				print(m,dpstds[['FILE NUMBER','MODE']])
 				ftxt = '\t{}\tUNKNOWN\t{}\t0-0\tnan\tnan\tnan\tflat{}.fits\twavecal{}.fits'.format(OBSERVATION_PARAMETERS_REQUIRED['STD_REDUCTION_MODE'],str(driver_param['SCIENCE_FILE_PREFIX']),cs,cs)
 				if len(dpstds)==0: 
@@ -1456,7 +1457,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					diff = []
 					for fn in stdf1:
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
-						dpstdx.reset_index(inplace=True)
+						dpstdx = dpstdx.reset_index()
 						diff.append(\
 							np.abs(float(dpstdx.loc[0,'AIRMASS'])-np.nanmedian(dpsrc['AIRMASS']))/0.2+\
 							np.abs(float(dpstdx.loc[0,'MJD'])-np.nanmedian(dpsrc['MJD']))*12.+\
@@ -1469,7 +1470,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 					else:
 						ss = ssets[w][0]
 						dpstdx = dpstds[dpstds['FILE NUMBER']==int(fn)]
-						dpstdx.reset_index(inplace=True)
+						dpstdx = dpstdx.reset_index()
 		#				print(len(dpstdx))
 						tname = str(dpstdx.loc[0,'TARGET_NAME'])
 		#				print(ss,tname)
@@ -1666,7 +1667,7 @@ def makeQApage(driver_input,log_input,image_folder=QA_IMAGE_FOLDER,spectra_folde
 			stxt = stxt.replace('['+x+']',str(sci_param[x]))
 # target data from the observing log
 		sci_log = obslog[obslog['TARGET_NAME']==sci_param['TARGET_NAME']]
-		sci_log.reset_index(inplace=True)
+		sci_log = sci_log.reset_index()
 		tz = 0.
 		if len(sci_log)>0:
 			for x in ['RA','DEC','SLIT']:
@@ -1702,7 +1703,7 @@ def makeQApage(driver_input,log_input,image_folder=QA_IMAGE_FOLDER,spectra_folde
 
 # std data from the observing log
 		sci_log = obslog[obslog['TARGET_NAME']==sci_param['STD_NAME']]
-		sci_log.reset_index(inplace=True)
+		sci_log = sci_log.reset_index()
 		if len(sci_log)>0:
 			stxt = stxt.replace('[STD_AIRMASS]','{:.2f}'.format(float(sci_log.loc[0,'AIRMASS'])))
 			stxt = stxt.replace('[STD_TYPE]','({})'.format(str(sci_log.loc[0,'SIMBAD_TYPE'])))

@@ -593,7 +593,7 @@ def make_2d_profile(rectified_order,
 
     
         normalization_map = np.divide(img,\
-                                      np.row_stack((normalization,)*nangles))
+                                      np.vstack((normalization,)*nangles))
 
         # Build the atmospheric transmission weight mask if requested
     
