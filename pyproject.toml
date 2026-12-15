@@ -5,21 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyspextool"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11,<3.13"
 classifiers = [
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
     "astropy<8",
-    "scipy",
+    "scipy<1.18",
     "matplotlib",
     "numpy <2.0",
-    "pandas",
-    "importlib_resources; python_version < '3.11'",
+    "pandas<3.1",
     "git-lfs",
     "astroquery >0.4.8",
     "specutils>=2.0",
-    "regions",
+    "regions<0.12",
     "dust_extinction",
     "jinja2",
     "pooch",
