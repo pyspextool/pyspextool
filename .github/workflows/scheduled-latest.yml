@@ -80,7 +80,8 @@ jobs:
     - name: Test with pytest
       shell: bash # includes pipefail, so a test failure still fails this step
       run: |
-        pytest -v -m "not slow" 2>&1 | tee pytest-output.txt
+        # simbad tests are skipped: they fail when SIMBAD is busy, which says nothing about new packages
+        pytest -v -m "not slow and not simbad" 2>&1 | tee pytest-output.txt
 
     - name: Report failures and warnings
       if: always()
