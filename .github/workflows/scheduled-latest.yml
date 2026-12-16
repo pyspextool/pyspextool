@@ -4,7 +4,7 @@
 # pyspextool is broken for users; it means something needs attention before we
 # can raise a cap. Deprecation and other warnings are shown in the run summary.
 
-name: Weekly tests with latest dependencies
+name: Tests with latest dependencies
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
     paths:
       - '.github/workflows/scheduled-latest.yml'
   schedule:
-    - cron: '0 5 * * 0' # At 05:00 on Sundays
+    - cron: '0 5 1 * *' # At 05:00 on the 1st of every month
 
 jobs:
   build:
