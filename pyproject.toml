@@ -10,7 +10,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
-    "astropy>=6.1",
+    "astropy>=7.0",
     "scipy>=1.13",
     "matplotlib>=3.8.4",
     "numpy>=2.0",
