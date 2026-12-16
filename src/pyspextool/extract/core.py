@@ -2747,7 +2747,7 @@ def make_2d_profile(
     
         normalization_map = np.divide(
             img,
-            np.row_stack((normalization,)*nangles))
+            np.vstack((normalization,)*nangles))
 
         # Build the atmospheric transmission weight mask if requested
     
@@ -3326,7 +3326,7 @@ def mix_orders(
 
     # Check the orders from image 1
 
-    if np.sum(np.in1d(orders_from_image1, orders)) != len(orders_from_image1):
+    if np.sum(np.isin(orders_from_image1, orders)) != len(orders_from_image1):
 
         message = 'Order number in parameter `orders_from_image1` is not in ' \
             '`orders`.'
@@ -3334,7 +3334,7 @@ def mix_orders(
     
     # Check the orders from image 2
 
-    if np.sum(np.in1d(orders_from_image2, orders)) != len(orders_from_image2):
+    if np.sum(np.isin(orders_from_image2, orders)) != len(orders_from_image2):
 
         message = 'Order number in parameter `orders_from_image2` is not in ' \
             '`orders`.'
@@ -3343,7 +3343,7 @@ def mix_orders(
     # Check whether threre is overlap in orders_from_image1 and
     # orders_from_image2
 
-    if np.sum(np.in1d(orders_from_image2, orders_from_image1)) != 0:
+    if np.sum(np.isin(orders_from_image2, orders_from_image1)) != 0:
 
         message = 'At least one order number is in both parameters ' \
             '`orders_from_image1` and `orders_from_image2`.'
