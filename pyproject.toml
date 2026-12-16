@@ -16,7 +16,7 @@ dependencies = [
     "numpy>=2.0",
     "pandas>=2.2.2",
     "git-lfs",
-    "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version: needs Simbad.find_mirror (astropy/astroquery#3701)
+    "astroquery >0.4.8",
     "specutils>=2.0",
     "regions>=0.9",
     "dust_extinction>=1.5",
