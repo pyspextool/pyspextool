@@ -9,43 +9,6 @@ import warnings
 from pyspextool.io.check import check_parameter
 from pyspextool.pyspextoolerror import pySpextoolError
 
-# True once a SIMBAD mirror has been chosen in this Python session
-_simbad_mirror_found = False
-
-
-def find_simbad_mirror():
-
-    """
-    Point the shared astroquery `Simbad` at the fastest mirror, once per session.
-
-    The first successful check is remembered, so later calls return at once
-    and keep using that mirror. A failed check is not remembered, so the next
-    call tries again.
-
-    Returns
-    -------
-    bool
-        True if a SIMBAD mirror is available.
-
-    """
-
-    global _simbad_mirror_found
-
-    if not _simbad_mirror_found:
-
-        try:
-
-            Simbad.find_mirror()
-
-        except RuntimeError:
-
-            return False
-
-        _simbad_mirror_found = True
-
-    return True
-
-
 def query_simbad(
     info:str | list | dict):
 
@@ -104,17 +67,23 @@ def query_simbad(
     check_parameter("_query_simbad", "info", info, ["str", "list", "dict"])
 
     #
-    # Make sure a SIMBAD mirror is available if we need to query it
+    # Let astroquery choose a working SIMBAD mirror if we need to query it
     #
 
-    if not isinstance(info, dict) and not find_simbad_mirror():
+    if not isinstance(info, dict):
 
-        message = (
-            "SIMBAD is not reachable (tried all known mirrors). Provide a "
-            'dictionary containing keys "id", "sptype", "bmag", and "vmag" '
-            "instead, or try again when SIMBAD is available.")
+        try:
 
-        raise pySpextoolError(message)
+            Simbad.find_mirror(timeout=5)
+
+        except RuntimeError as e:
+
+            message = (
+                "SIMBAD is not reachable (tried all known mirrors). Provide a "
+                'dictionary containing keys "id", "sptype", "bmag", and "vmag" '
+                "instead, or try again when SIMBAD is available.")
+
+            raise pySpextoolError(message) from e
 
     warnings.filterwarnings('error')
 

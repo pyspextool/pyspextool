@@ -1,13 +1,15 @@
 import pytest
-from pyspextool.io.query_simbad import find_simbad_mirror
+from astroquery.simbad import Simbad
 
 
 def pytest_collection_modifyitems(config, items):
-    """Choose the fastest SIMBAD mirror once for the whole run; skip `simbad` tests if no mirror responds."""
+    """Skip `simbad` tests if astroquery can't find a working SIMBAD mirror."""
     simbad_items = [item for item in items if item.get_closest_marker("simbad")]
     if not simbad_items:
         return
-    if not find_simbad_mirror():  # pragma: no cover (only when all mirrors are down)
+    try:
+        Simbad.find_mirror(timeout=5)
+    except RuntimeError:  # pragma: no cover (only when all mirrors are down)
         for item in simbad_items:
             item.add_marker(pytest.mark.skip(reason="No SIMBAD mirror is reachable"))
 

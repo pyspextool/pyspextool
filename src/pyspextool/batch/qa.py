@@ -23,9 +23,7 @@ import pyspextool as ps
 from pyspextool import config as setup
 from pyspextool.batch import batch
 from astroquery.simbad import Simbad
-from pyspextool.io.query_simbad import find_simbad_mirror
-find_simbad_mirror()
-simbad_url = Simbad.server  # astroquery's default server if no mirror responded
+simbad_url = Simbad.server
 from pyspextool.io.files import extract_filestring,make_full_path
 from pyspextool.pyspextoolerror import pySpextoolError
 
