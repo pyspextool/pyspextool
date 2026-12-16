@@ -98,7 +98,7 @@ def get_spectra_range(
         *args,
         robust:bool=False,
         savgol_window:int=9,
-        robust_threshold:float=3,
+        robust_sigma_threshold:float=3,
         frac:float=0.0):
 
     """
@@ -115,7 +115,7 @@ def get_spectra_range(
         the minimum and maximum.
         Set to False to keep outliers in the spectra.
 
-    robust_threshold : float, default 3
+    robust_sigma_threshold : float, default 3
         
 
     savgol_window : int, default 11
@@ -147,6 +147,8 @@ def get_spectra_range(
     
     check_parameter('get_spectra_range', 'frac', frac, ['int','float'])
     
+    check_parameter('get_spectra_range', 'robust_sigma_threshold', robust_sigma_threshold, ['NoneType', 'int', 'float'])
+    
     # Convert each element into a numpy.ndarray
 
     longlist = []
@@ -160,7 +162,7 @@ def get_spectra_range(
                 x_values, 
                 array, 
                 savgol_window,
-                thresh=robust_threshold)
+                thresh=robust_sigma_threshold)
             
             tmp = list(result['fit'])
             
@@ -189,7 +191,9 @@ def get_stack_range(
         stack:npt.ArrayLike,
         savgol:bool=False,
         savgol_window:int=11,
-        frac:float=0.0):
+        frac:float=0.0,
+        robust_sigma_threshold:float=3,
+        ):
 
     """
     To obtain the plotting range of a stack of data.
@@ -200,6 +204,8 @@ def get_stack_range(
 
     sg_window : int, default=11
 
+    robust_sigma_threshold : float, default 3
+        
     frac : int or float, default=0.0
 
     Returns
@@ -220,6 +226,9 @@ def get_stack_range(
 
     check_parameter('get_stack_range', 'frac', frac, ['int', 'float'])    
 
+
+    check_parameter('get_stack_range', 'robust_sigma_threshold', robust_sigma_threshold, ['NoneType', 'int', 'float'])
+
     #
     # Determine useful things and make useful things.
     #
@@ -237,7 +246,7 @@ def get_stack_range(
 
         for i in range(norders):
 
-            result = robust_savgol(x_values, stack[i,:], savgol_window)
+            result = robust_savgol(x_values, stack[i,:], savgol_window,thresh=robust_sigma_threshold)
             duplicate[i,:] = result['fit']
 
     #

@@ -1,0 +1,13 @@
+<!-- FOR STANDARDS OR SCIENCE TARGETS -->
+
+<button type="button" class="collapsible">[TARGET_NAME] [MODE]</button>
+<div class="content">
+
+<!-- IMAGES -->
+
+[PAIRWISE_IMAGES]
+
+</div>
+
+<hr>
+

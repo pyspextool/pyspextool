@@ -5,21 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyspextool"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11,<3.13"
 classifiers = [
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
-    "astropy",
-    "scipy",
+    "astropy<8",
+    "scipy<1.18",
     "matplotlib",
     "numpy <2.0",
-    "pandas",
-    "importlib_resources; python_version < '3.11'",
+    "pandas<3.1",
     "git-lfs",
-    "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version: needs Simbad.find_mirror (astropy/astroquery#3701)
-    "specutils",
-    "regions",
+    "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version until 0.4.13: needs the find_mirror fix (astropy/astroquery#3729)
+    "specutils>=2.0",
+    "regions<0.12",
     "dust_extinction",
     "jinja2",
     "pooch",

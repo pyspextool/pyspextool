@@ -8,14 +8,14 @@ Python code to reduce data obtained with the SpeX spectrograph.
    Follow Steps 0-2 of the [Astropy Workshop Setup instructions](https://github.com/astropy/astropy-workshop/tree/main/00-Install_and_Setup) to install WSL (for Windows) and install conda with miniforge.
 
 
-2) Make a `pyspextool_3.13` conda environment with Python 3.13.
+2) Make a `pyspextool` conda environment with Python 3.12. (pySpextool requires Python 3.11 or 3.12.)
    ```
-   conda create -n pyspextool_3.13 python=3.13
+   conda create -n pyspextool python=3.12
    ```
 
 3) Activate the new environment
    ```
-   conda activate pyspextool_3.13
+   conda activate pyspextool
    ```
 
 4) Install the `pyspextool` package from PyPI using `pip`. This also installs the other Python packages that `pyspextool` depends upon.
@@ -29,6 +29,28 @@ Python code to reduce data obtained with the SpeX spectrograph.
    ```
    pip install jupyterlab
    ```
+
+## Reading pyspextool spectra with specutils
+
+Import the reader to register the `pyspextool` format, then use `Spectrum`
+for a file containing one order and one aperture:
+
+```python
+import pyspextool.io.specutils
+from specutils import Spectrum, SpectrumList
+
+spectrum = Spectrum.read("prism.fits", format="pyspextool")
+spectra = SpectrumList.read("sxd.fits", format="pyspextool")
+```
+
+`SpectrumList` also reads single-spectrum files. It keeps each order and
+aperture separate, including when their wavelength arrays have different
+lengths. Wavelength padding is removed; flux uncertainties are standard
+deviations and nonzero flags become a boolean mask. Each spectrum's `meta`
+contains the original FITS `header`, physical `order`, one-based `aperture`,
+and the original per-pixel `bitmask`. Non-finite flux values are also masked.
+Reading is explicit (`format="pyspextool"`); importing the module does not
+change automatic format detection for other FITS files.
 
 
 ## Instructions for using the example notebooks
@@ -55,7 +77,7 @@ You will also need `pytest` and the test data in order to run the tests.
 
 2) Clone the fork to your computer.
 
-3) Make and activate a dedicated virtual environment, ideally with Python 3.13.
+3) Make and activate a dedicated virtual environment, ideally with Python 3.12 (supported versions are 3.11 and 3.12).
 
 4) Install and editable version of `pyspextool` and install the extra packages needed for testing and developing. In the` pyspextool/` direcotry:
    ```

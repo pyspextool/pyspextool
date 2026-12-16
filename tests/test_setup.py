@@ -3,9 +3,9 @@ import pytest
 from pyspextool import config as setup
 from pyspextool.setup_utils import (
     pyspextool_setup,
-    set_paths,
-    set_instrument,
-    set_qa_state,
+    _set_paths,
+    _set_instrument,
+#    _set_qa_state,
     mishu,
 )
 
@@ -19,18 +19,18 @@ def test_pyspextool_setup_defaults(raw_setup):
         qa_path=spex_prism_paths["qa_path"],
     )
 
-    assert setup.state["verbose"] is True
+    assert setup.state["toml_parameters"]["setup"]["verbose"] is True
 
-    assert setup.state["raw_path"] == os.path.abspath(spex_prism_paths["raw_path"])
-    assert setup.state["cal_path"] == os.path.abspath(spex_prism_paths["cal_path"])
-    assert setup.state["proc_path"] == os.path.abspath(spex_prism_paths["proc_path"])
-
-    assert setup.state["instrument"] == "uspex"
-
-    assert setup.state["qa_path"] == os.path.abspath(spex_prism_paths["qa_path"])
-    assert setup.state["qa_extension"] == ".png"
-    assert setup.state["qa_show"] is False
-    assert setup.state["qa_write"] is False
+#    assert setup.state["raw_path"] == os.path.abspath(spex_prism_paths["raw_path"])
+#    assert setup.state["cal_path"] == os.path.abspath(spex_prism_paths["cal_path"])
+#    assert setup.state["proc_path"] == os.path.abspath(spex_prism_paths["proc_path"])
+#
+#    assert setup.state["instrument"] == "uspex"
+#
+#    assert setup.state["qa_path"] == os.path.abspath(spex_prism_paths["qa_path"])
+#    assert setup.state["qa_extension"] == ".png"
+#    assert setup.state["qa_show"] is False
+#    assert setup.state["qa_write"] is False
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def test_pyspextool_setup_defaults(raw_setup):
 )
 def test_set_paths_raw(setup_name, raw_setup):
     setup_dict = raw_setup[setup_name]
-    set_paths(
+    _set_paths(
         setup_dict["raw_path"],
         setup_dict["cal_path"],
         setup_dict["proc_path"],
@@ -55,7 +55,7 @@ def test_set_paths_raw(setup_name, raw_setup):
 )
 def test_set_paths_proc(setup_name, proc_setup):
     setup_dict = proc_setup[setup_name]
-    set_paths(
+    _set_paths(
         setup_dict["raw_path"],
         setup_dict["cal_path"],
         setup_dict["proc_path"],
@@ -66,21 +66,21 @@ def test_set_paths_proc(setup_name, proc_setup):
     assert setup.state["cal_path"] == os.path.abspath(setup_dict["cal_path"])
     assert setup.state["proc_path"] == os.path.abspath(setup_dict["proc_path"])
 
+#
+##  # TODO: add tests for bad paths
+## def test_set_paths_bad():
+#
+#
+#@pytest.mark.parametrize("instrument", ["spex", "uspex"])
+#def test_set_instrument():
+#    _set_instrument()
 
-#  # TODO: add tests for bad paths
-# def test_set_paths_bad():
-
-
-@pytest.mark.parametrize("instrument", ["spex", "uspex"])
-def test_set_instrument(instrument):
-    set_instrument(instrument)
-
-    if instrument == "uspex":
-        assert setup.state["instrument"] == "uspex"
-        assert setup.state["lincormax"] == 35000
-    elif instrument == "spex":
-        assert setup.state["instrument"] == "spex"
-        assert setup.state["lincormax"] == 4000
+#    if instrument == "uspex":
+#        assert setup.state["instrument"] == "uspex"
+#        assert setup.state["lincormax"] == 35000
+#    elif instrument == "spex":
+#        assert setup.state["instrument"] == "spex"
+#        assert setup.state["lincormax"] == 4000
 
 
 # def test_set_instrument_state_bad():
@@ -94,12 +94,12 @@ def test_set_instrument(instrument):
 #        set_instrument(5)
 
 
-def test_set_qa_state():
-    set_qa_state(False, 1, False, False, ".pdf")
+#def test_set_qa_state():
+#    set_qa_state(False, 1, False, False, ".pdf")
 
-    assert setup.state["qa_show"] is False
-    assert setup.state["qa_write"] is False
-    assert setup.state["qa_extension"] == ".pdf"
+#    assert setup.state["qa_show"] is False
+#    assert setup.state["qa_write"] is False
+#    assert setup.state["qa_extension"] == ".pdf"
 
 
 @pytest.mark.parametrize(

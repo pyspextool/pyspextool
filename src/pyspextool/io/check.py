@@ -587,8 +587,10 @@ def check_qakeywords(**kwargs):
 
 
 
-def check_sansfits(file:str,
-                   variable_name:str):
+def check_sansfits(
+        file:str,
+        variable_name:str,
+        function:str=None):
 
     """
     Determines whether the string ends in '.fits'
@@ -608,13 +610,20 @@ def check_sansfits(file:str,
     # Check parameters
     #
 
-    check_parameter('check_sansfits', 'file', file, 'str')
+    check_parameter('check_sansfits', 'file', 
+                    file, 'str')
 
-    check_parameter('check_sansfits', 'variable_name', variable_name, 'str')
+    check_parameter('check_sansfits', 'variable_name', 
+                    variable_name, 'str')
 
     if file[-5:] == '.fits':
 
-        message = "The variable `"+variable_name+"` cannot have a '.fits' "+\
-            "suffix."
+        message = "The variable `"+variable_name+"`"
+
+        if function is not None:
+
+            message += ' in function `'+function
+
+        message += "` cannot have a '.fits' suffix."
         raise pySpextoolError(message)
         

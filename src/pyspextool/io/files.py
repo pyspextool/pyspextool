@@ -1,12 +1,13 @@
 import os
+import numpy as np
 
 from pyspextool.io.check import check_file
-from pyspextool.io.check import check_parameter
+from pyspextool.io.check import check_parameter, check_sansfits
 from pyspextool.pyspextoolerror import pySpextoolError
 
 def extract_filestring(
-    string:str,
-    method:str):
+        string:str,
+        method:str):
 
     """
     Extracts the indices or filenames from a comma-separated string.
@@ -55,9 +56,15 @@ def extract_filestring(
     # Check parameters
     #
 
-    check_parameter('extract_filestring', 'string',  string, 'str')
+    # fmt: off
 
-    check_parameter('extract_filestring', 'method',  method, 'str')    
+    check_parameter('extract_filestring', 'string',  
+                    string, 'str')
+
+    check_parameter('extract_filestring', 'method',  
+                    method, 'str')    
+
+    # fmt: on
 
     #
     #  Check whether you are in index or filename mode
@@ -104,10 +111,10 @@ def extract_filestring(
 
 
 def make_full_path(
-    dir:str,
-    files:list | str,
-    indexinfo:dict=None,
-    exist:bool=True):
+        dir:str,
+        files:list | str,
+        indexinfo:dict=None,
+        exist:bool=True):
     
     """
     Constructs fullpath strings for files.
@@ -125,13 +132,13 @@ def make_full_path(
         A dictionary giving the information necessary to create the file 
         names from the index numbers.
 
-        `'nint'` : int
+        `"nint"` : int
             the length of the number.  zeros fill unused spaces.
 
-        `'prefix'` : str
+        `"prefix"` : str
             the prefix of the file
 
-        `'suffix'` : str
+        `"suffix"` : str
             the suffix of the file.
 
     exist : {False, True}, optional
@@ -165,14 +172,19 @@ def make_full_path(
     # Check parameters
     #
 
-    check_parameter('make_full_path', 'dir', dir, 'str')
+    # fmt: off
 
-    check_parameter('make_full_path', 'files', files, ['list', 'str'])
+    check_parameter('make_full_path', 'dir', 
+                    dir, 'str')
 
-    check_parameter('make_full_path', 'indexinfo', indexinfo,
-                    ['NoneType','dict'])
+    check_parameter('make_full_path', 'files', 
+                    files, ['list', 'str'])
 
-    check_parameter('make_full_path', 'exist', exist, 'bool')            
+    check_parameter('make_full_path', 'indexinfo', 
+                    indexinfo, ['NoneType','dict'])
+
+    check_parameter('make_full_path', 'exist', 
+                    exist, 'bool')            
 
     #
     #  Check whether you are in filename or index mode
@@ -326,15 +338,15 @@ def files_to_fullpath(
 
     
 def inoutfiles_to_fullpaths(    
-    input_path:str,
-    inputs:list | str,
-    nint:int,
-    input_suffix:str,
-    input_extension:str,
-    output_path:str,
-    outputs:str,
-    inputfiles_exist:bool=True,
-    outputpath_exist:bool=True):
+        input_path:str,
+        inputs:list | str,
+        nint:int,
+        input_suffix:str,
+        input_extension:str,
+        output_path:str,
+        outputfiles_info:dict,
+        inputfiles_exist:bool=True,
+        outputpath_exist:bool=True):
 
     """
     Creates fullpaths for both input and output files.
@@ -347,8 +359,8 @@ def inoutfiles_to_fullpaths(
     inputs : str or list
     
         If type is str, then a comma-separated string of full file names, 
-        e.g. 'spc-00001.a.fits, spc-00002.b.fits' or a single full file name, e.g.
-        'spc-00001.a.fits'.
+        e.g. 'spc-00001.a.fits, spc-00002.b.fits' or a single full file name, 
+        e.g. 'spc-00001.a.fits'.
 
         If type is list, then a two-element list where
         files[0] is a str giving the prefix, files[1] is a str giving the 
@@ -358,7 +370,7 @@ def inoutfiles_to_fullpaths(
         The number of integers to use for indexed files, e.g. 5 -> 00001.
 
     input_suffix : str
-        The file suffix.
+        The input file suffix.
 
     input_extension : str
         The file extension, e.g. '.fits'
@@ -366,12 +378,20 @@ def inoutfiles_to_fullpaths(
     output_path : str
         The path to the output files.
 
-    outputs : str
-        If type `inputs` is str, then a comma-separated string of the of the full 
-        file names, e.g. 'spectra00001, spectra00002' or a single full file name, e.g.
-        'spectra00001'.
+    outputfiles_info : dict
+        `"function"` : str
+            The name of the function calling.
 
-        If type `inputs` is list, then the prefix, e.g. 'spectra'.  
+        `"variable_name"` : str
+            The name of the variable being passed.
+
+        `"value"` : str
+            If `inputs` is a str, then a comma-separated string of the root 
+            output file names, e.g. "spectra00001, spectra00002".  The number 
+            of files must be the same as in `files`.  
+
+            If `inputs` is a list, then a prefix for the output files, e.g. 
+            "spectra". 
 
     inputfiles_exist : {True, False}
         Set to True to test whether the innput files exist.
@@ -385,6 +405,23 @@ def inoutfiles_to_fullpaths(
     Returns
     -------
     dict
+        `"input_prefix"` : str
+
+        `"input_fullnames"` : str 
+
+        `"input_fullpaths"` : str
+
+        `"output_prefix"` : str
+
+        `"output_rootnames"` : str
+
+        `"output_fullnames"` : str
+
+        `"output_fullpaths"` : str
+
+        `"readmode"` : str
+
+        `"nfiles"` : str
     
     """
 
@@ -392,27 +429,36 @@ def inoutfiles_to_fullpaths(
     # Check the input parmameters
     #
 
-    check_parameter('inoutfiles_to_fullpaths', 'input_path', input_path, 'str')
+    # fmt: off
 
-    check_parameter('inoutfiles_to_fullpaths', 'inputs', inputs, ['str','list'],
-                    list_types=['str','str'])
+    check_parameter('inoutfiles_to_fullpaths', 'input_path', 
+                    input_path, 'str')
 
-    check_parameter('inoutfiles_to_fullpaths', 'nint', nint, 'int')
+    check_parameter('inoutfiles_to_fullpaths', 'inputs', 
+                    inputs, ['str','list'], list_types=['str','str'])
 
-    check_parameter('inoutfiles_to_fullpaths', 'input_suffix', input_suffix, 'str')
+    check_parameter('inoutfiles_to_fullpaths', 'nint', 
+                    nint, 'int')
 
-    check_parameter('inoutfiles_to_fullpaths', 'input_extension', input_extension, 
-                    'str')
+    check_parameter('inoutfiles_to_fullpaths', 'input_suffix', 
+                    input_suffix, 'str')
 
-    check_parameter('inoutfiles_to_fullpaths', 'output_path', output_path, 'str')
+    check_parameter('inoutfiles_to_fullpaths', 'input_extension', 
+                    input_extension, 'str')
 
-    check_parameter('inoutfiles_to_fullpaths', 'outputs', outputs, 'str')
+    check_parameter('inoutfiles_to_fullpaths', 'output_path', 
+                    output_path, 'str')
 
-    check_parameter('inoutfiles_to_fullpaths', 'inputfiles_exist', inputfiles_exist, 
-                    'bool')
+    check_parameter('inoutfiles_to_fullpaths', 'outputfiles_info', 
+                    outputfiles_info, 'dict')
+
+    check_parameter('inoutfiles_to_fullpaths', 'inputfiles_exist', 
+                    inputfiles_exist, 'bool')
     
-    check_parameter('inoutfiles_to_fullpaths', 'outputpath_exist', outputpath_exist, 
-                    'bool')
+    check_parameter('inoutfiles_to_fullpaths', 'outputpath_exist', 
+                    outputpath_exist, 'bool')
+
+    # fmt: on
 
     #
     # Does the output path exist?
@@ -433,30 +479,37 @@ def inoutfiles_to_fullpaths(
 
         # You are in FILENAME mode
 
-        input_filenames = inputs.replace(" ", "").split(',')
-        input_fullpaths = make_full_path(input_path, input_filenames, 
-                                         exist=inputfiles_exist)
+        input_fullnames = inputs.replace(" ", "").split(',')
+        input_fullpaths = make_full_path(
+            input_path, 
+            input_fullnames, 
+            exist=inputfiles_exist)
 
+        input_prefix = None
         readmode = 'filename'
         
     else:
 
         # You are in INDEX mode
 
-        prefix = inputs[0]
+        input_prefix = inputs[0]
         nums = inputs[1]
 
-        indexinfo={'nint': nint, 'prefix': prefix, 'suffix': input_suffix, 
-                   'extension': input_extension}
+        indexinfo={
+            'nint': nint, 
+            'prefix': input_prefix, 
+            'suffix': input_suffix, 
+            'extension': input_extension}
                                       
-        input_fullpaths = make_full_path(input_path, 
-                                         nums, 
-                                         indexinfo=indexinfo,
-                                         exist=inputfiles_exist)
+        input_fullpaths = make_full_path(
+            input_path, 
+            nums, 
+            indexinfo=indexinfo,
+            exist=inputfiles_exist)
 
         readmode = 'index'
         
-    input_filenames = [os.path.basename(x) for x in input_fullpaths]
+    input_fullnames = [os.path.basename(x) for x in input_fullpaths]
 
     #
     # Now deal with the output files
@@ -464,46 +517,151 @@ def inoutfiles_to_fullpaths(
 
     if readmode == 'filename':
 
-        output_filenames = outputs.replace(" ", "").split(',')
-        output_fullpaths = make_full_path(output_path, output_filenames, exist=False)
+        output_filenames = outputfiles_info['value'].replace(" ", "").split(',')
+        
+        for file in output_filenames:
+
+            check_sansfits(
+                file,
+                outputfiles_info['variable_name'],
+                outputfiles_info['function']
+            )
+
+        output_filenames = [x+'.fits' for x in output_filenames]
+
+        output_fullpaths = make_full_path(
+            output_path, 
+            output_filenames, 
+            exist=False)
+
+        output_prefix = None
         
     if readmode == 'index':
 
-        prefix = outputs
+        output_prefix = outputfiles_info['value']
         nums = inputs[1]
 
-        indexinfo={'nint': nint, 'prefix': prefix, 'suffix':'',  'extension':''}
+        indexinfo={
+            'nint': nint, 
+            'prefix': output_prefix, 
+            'suffix':'',  
+            'extension':'.fits'}
                                       
-        output_fullpaths = make_full_path(output_path, 
-                                         nums, 
-                                         indexinfo=indexinfo,exist=False)
+        output_fullpaths = make_full_path(
+            output_path, 
+            nums, 
+            indexinfo=indexinfo,
+            exist=False)
         
-        output_filenames = [os.path.basename(x) for x in output_fullpaths]
-
+    output_fullnames = [os.path.basename(x) for x in output_fullpaths]
+    output_rootnames = [x[:-5] for x in output_fullnames]
+    
     #
     # Do the numbers match?
     #
 
-    if len(input_filenames) != len(output_filenames):
+    if len(input_fullnames) != len(output_fullnames):
 
-        message = 'The number of input files does not the number of output files.'
+        message = (
+            'The number of input files does '
+            'not match the number of output files.'
+        )
         raise pySpextoolError(message)
 
     #
     # Package up and return
     #
 
-    dict = {'input_filenames':input_filenames,
-            'input_fullpaths':input_fullpaths,
-            'output_filenames':output_filenames,
-            'output_fullpaths':output_fullpaths,
-            'readmode':readmode,
-            'nfiles':len(input_filenames)}
+    dict = {
+        'input_prefix':input_prefix,
+        'input_fullnames':input_fullnames,
+        'input_fullpaths':input_fullpaths,
+        'output_prefix':output_prefix,
+        'output_rootnames':output_rootnames,
+        'output_fullnames':output_fullnames,
+        'output_fullpaths':output_fullpaths,
+        'readmode':readmode,
+        'nfiles':len(input_fullnames)
+    }
 
-               
     return dict
 
     
+def reorder_irtf_files(
+        fullpaths:str | list):
+
+    """
+    reorder_irtf_files
+
+
+    Parameters
+    ----------
+    fullpaths : str or list
+        The fullpaths of IRTF FITS files
+
+    Returns
+    -------
+    tuple
+         tuple[0] : A list fullpaths names ordered such that the beams are 
+                    ababab...
+
+         tuple[1] : A npdarray index array ordered such that the beams are 
+                    ababab...
+        
+    """
+
+    #
+    # Check parameters
+    #
+    
+    check_parameter('reorder_irtf_files', 'fullpaths', fullpaths,
+                    ['str','list'])
+
+    #
+    # Check a few things
+    #
+    
+    if isinstance(fullpaths, str):
+        fullpaths = [fullpaths]
+    
+    nfiles = len(fullpaths)
+
+    if nfiles % 2 !=0:
+
+        message = '`fullpaths` must contain an even number of images.'
+        raise pySpextoolError(message)
+
+    #
+    # Create index array
+    #
+
+    indices = np.arange(nfiles)
+
+    #
+    # Now do the loop
+    #
+    
+    for i in range(nfiles//2):
+
+        # Pull the beam label from the file name
+        
+        position = fullpaths[i*2].rfind('.fits')
+        beam = fullpaths[i*2][position-1]
+
+        
+        # If it is 'b', switch the filesnames
+        
+        if beam == 'b':
+
+            tmp1 = fullpaths[i*2] 
+            fullpaths[i*2] = fullpaths[i*2+1]
+            fullpaths[i*2+1] = tmp1
+
+            tmp2 = indices[i*2]
+            indices[i*2] = indices[i*2+1]
+            indices[i*2+1] = tmp2
+            
+    return fullpaths, indices
     
 
 
