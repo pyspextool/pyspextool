@@ -5,95 +5,108 @@ import os
 
 from pyspextool import config as setup
 from pyspextool.merge import config
-from pyspextool.io.check import check_parameter, check_qakeywords
+from pyspextool.io.check import check_parameter
+from pyspextool.io import toml
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.merge.core import merge_spectra
 from pyspextool.merge.qaplots import plot_merges
 
-def merge_orders(
-    merge_apertures:int=None,
-    scale_orders:bool=True,
-    verbose:bool=None,
-    qa_show:bool=None,
-    qa_showscale:float=None,
-    qa_showblock:bool=None,
-    qa_write:bool=None):
+logger = logging.getLogger("pyspextool")
 
+def merge_orders(
+    merge_apertures: int = None,
+    verbose: bool = None,
+    qa_show: bool = None,
+    qa_showscale: float = None,
+    qa_showblock: bool = None,
+    qa_write: bool = None,
+):
     """
     To merge the orders.
 
     Parameters
     ----------
     merge_apertures : int, list, default None
-        The aperture number or a list of aperture numbers to merge.  
-        The apetures are index starting with 1.  
-
-    scale_orders : {True, False}
-        Set to True to scale the flux density of each additional order to match
-        the flux density level of the merged spectrum.
-        Set to False to merge orders with no scaling.
+        The aperture number or a list of aperture numbers to merge.
+        The apetures are index starting with 1.
+        If None, then all apertures are written to disk.
 
     verbose : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to report updates to the command line.
         Set to False to not report updates to the command line.
-        Set to None to default to setup.state['verbose'].
-    
+
     qa_show : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to show a QA plot on the screen.
         Set to False to not show a QA plot on the screen.
-        Set to None to default to setup.state['qa_show'].
-
-    qa_showblock : {None, True, False}
-        Set to True to block the screen QA plot.
-        Set to False to not block the screen QA plot.
-        Set to None to default to setup.state['qa_block'].
-    
-    qa_showscale : float or int, default None
-        The scale factor by which to increase or decrease the default size of
-        the plot window.  Set to None to default to setup.state['qa_scale'].    
 
     qa_write : {None, True, False}
+        Set to None to default to the user or package .toml value.
         Set to True to write a QA plot to disk
         Set to False to not write a QA plot to disk.
-        Set to None to default to setup.state['qa_write'].
 
+    qa_showblock : {None, True, False}
+        Set to None to default to the user or package .toml value.
+        Set to True to block the screen QA plot.
+        Set to False to not block the screen QA plot.
+
+    qa_showscale : float or int, default None
+        The scale factor by which to increase or decrease the default size of
+        the plot window which is (9,6).  This does NOT affect plots written
+        to disk.
+
+        Set to None to default to the user or package .toml value.
 
     Returns
     -------
-    None
-        Set variable config.state['merged_spectrum']
+    bool
+        If True, merging was successful.
 
     """
 
     #
-    # Check to ensure previous steps completed.
+    # Do standard checks
     #
 
-    if config.state['load_done'] is False:
+    # Check to ensure previous steps completed.
 
+    if config.state["load_done"] is False:
         message = "Spectra have not been loaded.  Please run load_spectra.py."
         raise pySpextoolError(message)
 
-    #
     # Check the parameters and keywords
-    #
 
-    check_parameter("merge_orders", "merge_apertures", merge_apertures, 
-                    ["NoneType", "int", "list"])
+    # fmt: off
 
-    check_parameter("merge_orders", "scale_orders", scale_orders, 'bool')
+    check_parameter("merge_orders", "merge_apertures", 
+                    merge_apertures, ["NoneType", "int", "list"])
+    
+    # fmt: on
 
+    # Check user inputs against defaults
 
-    qa = check_qakeywords(verbose=verbose,
-                          show=qa_show,
-                          showscale=qa_showscale,
-                          showblock=qa_showblock,
-                          write=qa_write)
+    parms = toml.compare_user2toml(
+        setup.state['toml_parameters'],
+        {'setup.verbose':verbose},
+        {'setup.qa_write':qa_write},
+        {'setup.qa_show':qa_show},
+        {'setup.qa_showscale':qa_showscale},
+        {'setup.qa_showblock':qa_showblock}
+    )
+
+    # Set Verbosity
+
+    if parms["verbose"] is True:
+        logger.setLevel(logging.INFO)
+
+    else:
+        logger.setLevel(logging.ERROR)
 
     #
     # Determine which apertures we are merging
     #
-    
+
     possible_apertures = np.arange(1, config.state['napertures']+1)
 
     if merge_apertures is None:
@@ -122,13 +135,13 @@ def merge_orders(
 
     message = ' Merging apertures '+\
         ', '.join(str(x) for x in list(merge_apertures))+'.'
-    logging.info(message)
+    logger.info(message)
 
                                                   
     #
     # Start the loop over requested apertures
     #
-    
+
     merged_spectra = []
     for aperture in merge_apertures:
 
@@ -156,14 +169,16 @@ def merge_orders(
 
             # Merge the results
 
-            result = merge_spectra(merged_wavelength,
-                                   merged_intensity,
-                                   add_wavelength,
-                                   add_intensity,
-                                   anchor_uncertainty=merged_uncertainty,
-                                   anchor_bitmask=merged_bitmask,
-                                   add_uncertainty=add_uncertainty,
-                                   add_bitmask=add_bitmask)
+            result = merge_spectra(
+                merged_wavelength,
+                merged_intensity,
+                add_wavelength,
+                add_intensity,
+                anchor_uncertainty=merged_uncertainty,
+                anchor_bitmask=merged_bitmask,
+                add_uncertainty=add_uncertainty,
+                add_bitmask=add_bitmask
+            )
             
             merged_wavelength = result['wavelength']
             merged_intensity = result['intensity']
@@ -181,45 +196,53 @@ def merge_orders(
     # Make QA plot
     #
 
-    if qa['show'] is True:
+    if parms['qa_show'] is True:
 
-        plot_merges(setup.plots['shifts'],
-                    setup.plots['subplot_size'],
-                    setup.plots['stack_max'],
-                    setup.plots['font_size'],
-                    qa['showscale'],
-                    setup.plots['spectrum_linewidth'],
-                    setup.plots['spine_linewidth'],
-                    config.state['xlabel'],
-                    config.state['rawspectra'],
-                    config.state['orders'],
-                    1,
-                    merged_spectra)
-    
-        pl.show(block=qa['showblock'])
-        if qa['showblock'] is False:
+        plot_merges(
+            setup.plots['shifts'],
+            setup.plots['subplot_size'],
+            setup.plots['stack_max'],
+            setup.plots['font_size'],
+            parms['qa_showscale'],
+            setup.plots['spectrum_linewidth'],
+            setup.plots['spine_linewidth'],
+            config.state['xlabel'],
+            config.state['rawspectra'],
+            config.state['orders'],
+            1,
+            merged_spectra
+        )
+
+        pl.show(block=parms['qa_showblock'])
+        if parms['qa_showblock'] is False:
 
             pl.pause(1)
         
-    if qa['write'] is True:
+    if parms['qa_write'] is True:
 
-        plot_merges(None,
-                    setup.plots['subplot_size'],
-                    setup.plots['stack_max'],
-                    setup.plots['font_size'],
-                    qa['showscale'],
-                    setup.plots['spectrum_linewidth'],
-                    setup.plots['spine_linewidth'],
-                    config.state['xlabel'],
-                    config.state['rawspectra'],
-                    config.state['orders'],
-                    1,
-                    merged_spectra)
+        plot_merges(
+            None,
+            setup.plots['subplot_size'],
+            setup.plots['stack_max'],
+            setup.plots['font_size'],
+            1,
+            setup.plots['spectrum_linewidth'],
+            setup.plots['spine_linewidth'],
+            config.state['xlabel'],
+            config.state['rawspectra'],
+            config.state['orders'],
+            1,
+            merged_spectra
+        )
         
-        pl.savefig(os.path.join(setup.state['qa_path'],
-                                config.state['outputfile_root']+ \
-                                '_merges' + \
-                                setup.state['qa_extension']))
+        output_fullpath = os.path.join(
+            setup.state['qa_path'],
+            config.state['outputfile_rootname']+ \
+            '_merges' + \
+            setup.plots['qa_extension']
+        )
+
+        pl.savefig(output_fullpath)
         pl.close()
 
     #
@@ -228,5 +251,4 @@ def merge_orders(
 
     config.state['merged_spectrum'] = merged_spectra
 
-    config.state["merge_done"] = False
-        
+    config.state["merge_done"] = True

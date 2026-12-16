@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="page for reviewing images of spectral reduction for [INSTRUMENT] on [UT_DATE]">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>pyspextool QA image review for [INSTRUMENT] on [UT_DATE]</title>
+  <link rel="stylesheet" type="text/css" href="[CSS_FILE]">
+
+  <script type="text/javascript" src="https://code.jquery.com/jquery-1.12.1.min.js" charset="utf-8"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+
+</head>
+
+<body>
+
+<button type="button" class="collapsible">Standards</button>
+<div class="content">
+
+<!-- repeat per source -->
+
+
+[STANDARDS]
+
+</div>
+
+
+<button type="button" class="collapsible">Sources</button>
+<div class="content">
+
+<!-- repeat per source -->
+
+[SOURCES]
+
+</div>
+
+<button type="button" class="collapsible">Calibrations</button>
+<div class="content">
+
+
+[FLATS]
+
+
+[ARCS]
+
+</div>
+
+
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.display === "block") {
+      content.style.display = "none";
+    } else {
+      content.style.display = "block";
+    }
+  });
+}
+</script>
+
+</body>
+</html>

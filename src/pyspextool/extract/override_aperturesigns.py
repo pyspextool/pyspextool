@@ -1,15 +1,15 @@
 import numpy as np
 import logging
 
-from pyspextool.extract import config
+from pyspextool.extract import config as setup
 from pyspextool.io.check import check_parameter
-from pyspextool.io.check import check_qakeywords
-
+from pyspextool.io import toml
 from pyspextool.pyspextoolerror import pySpextoolError
 
 
-def override_aperturesigns(aperture_signs:str,
-                           verbose=None):
+def override_aperturesigns(
+        aperture_signs:str,
+        verbose:bool=None):
 
     """
     To force the apertures signs to the users choice.
@@ -37,17 +37,22 @@ def override_aperturesigns(aperture_signs:str,
     # Check parameters and keywords
     #
 
-    check_parameter('override_aperturesigns', 'aperture_signs', aperture_signs,
-                    'str')
+    # fmt: off
 
-    qa = check_qakeywords(verbose=verbose)
+    check_parameter('override_aperturesigns', 'aperture_signs', 
+                    aperture_signs, 'str')
+
+    parms = toml.compare_user2toml(
+        setup.state["toml_parameters"],
+        {"setup.verbose": verbose},
+    )
 
     #
     # Determine whether the requested number of signs matches the number being
     # extracted.
     #
 
-    naps = len(config.state['average_aperturesigns'])
+    naps = len(setup.state['average_aperturesigns'])
     user_naps = len(aperture_signs.split(','))
 
     # Does the request have the same number?
@@ -68,7 +73,6 @@ def override_aperturesigns(aperture_signs:str,
     aperture_signs = aperture_signs.replace('+', '1')    
     aperture_signs = aperture_signs.replace('-', '-1')    
 
-
     message = ' Aperture signs are (' + label + ').'
     logging.info(message)
 
@@ -76,7 +80,7 @@ def override_aperturesigns(aperture_signs:str,
 
     # Update the state variable
 
-    config.state['average_aperturesigns'] = aperture_signs
+    setup.state['average_aperturesigns'] = aperture_signs
 
     # Return the value for possible testing
 

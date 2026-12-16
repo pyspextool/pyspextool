@@ -547,7 +547,7 @@ def read_fits(files,
     else:
 
         for i in range(0, nimages):
-
+            
             if verbose is True:
                 loop_progress(i, 0, nimages)
             

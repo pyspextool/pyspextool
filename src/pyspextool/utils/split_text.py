@@ -1,6 +1,8 @@
 import copy
 
-def split_text(text, length=68):
+def split_text(
+        text:str, 
+        length:int=68):
 
     """
     To split text into lines of a given (i.e., not longer than) length.
@@ -19,20 +21,11 @@ def split_text(text, length=68):
     list of str
          A list of str where element's length is <=`length`.
 
-    Notes
-    -----
-    Just some parsing.
-
     Examples
     --------
     > str = 'This flat was created by combining twenty images.'
     > splittext(str,length=10)
       ['This flat was ', 'created by ', 'combining twenty ', 'images.']
-
-    Modification History
-    --------------------
-    2022-06-27 - Written by M. Cushing, University of Toledo.
-    Based on Spextool IDL program mc_splittext.pro.
 
     """
 
