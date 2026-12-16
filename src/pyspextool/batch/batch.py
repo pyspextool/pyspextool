@@ -1088,7 +1088,7 @@ def processFolder(folder,verbose=False):
 	mjd = dp['MJD'].iloc[0]
 	obs_sch = obs_sch[obs_sch['MJD START']<mjd]
 	obs_sch = obs_sch[obs_sch['MJD END']>mjd]
-	obs_sch = obs_sch.reset_index()
+	obs_sch.reset_index(inplace=True)
 	if len(obs_sch)>0:
 		dp['PROGRAM'] = [obs_sch['PROGRAM'].iloc[0]]*len(dp)
 		dp['OBSERVER'] = [obs_sch['PI'].iloc[0]]*len(dp)
@@ -2052,7 +2052,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 
 # assign calibrations
 				dpcals = dpcal[dpcal['MODE']==m]
-				dpcals = dpcals.reset_index()
+				dpcals.reset_index(inplace=True)
 				if len(dpcals)==0: 
 					if verbose==True: logger.warning(' No calibration files associated with mode {}'.format(dpsrc['MODE'].iloc[0]))
 					cs = cal_sets.split(',')[0]
