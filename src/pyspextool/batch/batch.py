@@ -76,7 +76,7 @@ from pyspextool.io.simbad_mirrors import simbad_available
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.plot.plot_spectra import plot_spectra
 
-VERSION = '2026 Dec 6'
+VERSION = '2026 Dec17'
 
 ERROR_CHECKING = True
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -249,7 +249,7 @@ EXTRACTION_PARAMETERS_OPTIONAL = {
 	'SCALE_ORDER': {'alt':['SCLORDER','SCALE','SORDER','SCLORD'], 'default':None},
 	'SCALE_WAVELENGTH_RANGE': {'alt':[], 'default':None},
 	'NAPS': {'alt':['NSRC','NSOURCES','NPEAKS'], 'default':2},
-	'APERTURE_METHOD': {'alt':[], 'default':'stdA-B'},
+	'APERTURE_METHOD': {'alt':[], 'default':'psAminB'},
 	'APERTURE_POSITIONS': {'alt':[], 'default':[3.7,11.2]},
 	'APERTURE': {'alt':['APER','AP'], 'default':1.5},
 	'PSF_RADIUS': {'alt':['PSF','PSF_WIDTH','WIDTH'], 'default':1.5},
@@ -2441,7 +2441,7 @@ def batchReduce(
 					if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
 					nim = 2
 					if spar['NOD'] in ['A']: nim = 1
-					if spar['APERTURE_METHOD'] in ['auto','stdA-B']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
+					if spar['APERTURE_METHOD'] in ['auto','psAminB']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
 					else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
 					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['PREFIX'], 'suffix': '', 'extension': '.fits'}
 
@@ -2460,7 +2460,7 @@ def batchReduce(
 
 # subtraction and aperture trace only
 							ps.extract.extract(
-								reduction_mode='A-B',
+								reduction_mode=spar['NOD'],
 								files=[spar['PREFIX'],fnum], # do just a pair
 								flat_fullname=spar['FLAT_FILE'],
 								wavecal_fullname=spar['WAVECAL_FILE'],
@@ -2511,7 +2511,7 @@ def batchReduce(
 					if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
 					nim = 2
 					if spar['NOD'] in ['A']: nim = 1
-					if spar['APERTURE_METHOD'] in ['auto','stdA-B']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
+					if spar['APERTURE_METHOD'] in ['auto','psAminB']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
 					else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
 
 
