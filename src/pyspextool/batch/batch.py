@@ -1,23 +1,35 @@
 # Functions for batch reduction using pyspextool
 # General procedure:
-# - read in files in a given folder and process into a log file and batch driving file
-#  -- subprocesses: files --> database, database --> log, database --> batch driver
-# - user checks logs and batch driving file to ensure they are correct
-# - run through reduction steps based on batch driving file
-#  -- subprocesses: read driver --> do all calibrations --> extract all spectra 
-#		--> combine spectral groups --> telluric correction --> merge (SXD/LXD)
+# - read in files in a given folder and process into a log file and batch driver file
+#  -- subprocesses: files --> database, database --> log, database --> driver
+# - user checks logs and driver files to ensure they are correct
+# - run through reduction steps based on driver file
+#  -- subprocesses: 
+#	--> read driver 
+#	--> do all calibrations (--> QA) 
+#	--> conduct pairwise subtraction (--> QA)
+#	--> extract standards (--> QA) 
+#	--> extract targets (--> QA) 
+#	--> combine spectra (--> QA) 
+#	--> flux/telluric correction (--> QA)
+#	--> merge SXD/LXD (--> QA)
+#	--> rename files (--> QA)
 #
 
 # NOTE: WORKING DRAFT
 # CHANGES:
 # - process folder improvements
-#  o improve checks on FILE_NUMBERs (odd/even, start and end repeats)
-#  o improve FIX-MOVE check to include standard types
+#  o dealing with failure to change names and resulting confusion over fix/move and standard match
+#  o ensuring flat/wave aligns with mode AND slit
+# - driver file improvements
+#  o set psf width
+#  o set number of sources
+# - test A-SKY reductions
 # - batch reduction order
-#  o do pairwise subtraction and spatial profile first, output to QA
-#  o insert check feasibility of extraction (Vivian) - auto ok, A-SKY, requires fixed, requires imcombine, not possible
+#  o finish pairwise subtraction before going onto extraction (if interrupted)
 # - other tasks
 #  o finish docstrings
+#  o readthedocs
 
 # standard packages
 import copy
@@ -64,7 +76,7 @@ from pyspextool.io.simbad_mirrors import simbad_available
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.plot.plot_spectra import plot_spectra
 
-VERSION = '2026 Dec 6'
+VERSION = '2026 Dec17'
 
 ERROR_CHECKING = True
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -237,7 +249,7 @@ EXTRACTION_PARAMETERS_OPTIONAL = {
 	'SCALE_ORDER': {'alt':['SCLORDER','SCALE','SORDER','SCLORD'], 'default':None},
 	'SCALE_WAVELENGTH_RANGE': {'alt':[], 'default':None},
 	'NAPS': {'alt':['NSRC','NSOURCES','NPEAKS'], 'default':2},
-	'APERTURE_METHOD': {'alt':[], 'default':'stdA-B'},
+	'APERTURE_METHOD': {'alt':[], 'default':'psAminB'},
 	'APERTURE_POSITIONS': {'alt':[], 'default':[3.7,11.2]},
 	'APERTURE': {'alt':['APER','AP'], 'default':1.5},
 	'PSF_RADIUS': {'alt':['PSF','PSF_WIDTH','WIDTH'], 'default':1.5},
@@ -1112,6 +1124,14 @@ def processFolder(folder,verbose=False):
 						logger.info(' Repeat pointing; setting file {} for source {} to ignore'.format(dpsel.loc[cnt,'FILE'],n))
 						cnt+=1
 					else: cnt+=2
+# check last pair
+				dpsel = dpsel[dpsel['TYPE']!='ignore']
+				if len(dpsel)>1:
+					dpsel.reset_index(inplace=True)
+					if dpsel.loc[len(dpsel)-1,'NOD']==dpsel.loc[len(dpsel)-2,'NOD']:
+						dp.loc[dp['FILE']==dpsel.loc[len(dpsel)-1,'FILE'],'TYPE']='ignore'
+						logger.info(' Repeat pointing; setting file {} for source {} to ignore'.format(dpsel.loc[len(dpsel)-1,'FILE'],n))
+
 
 # No standards? throw a warning
 	dpt = dp[dp['TYPE']=='standard']
@@ -1883,9 +1903,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	tnames = [str(x) for x in tnames]
 	fnums = []
 	for n in tnames:
-		dps = dpc[dpc['NAME']==n]
-		dps.reset_index(inplace=True)
-		fnums.append(int(dps['FILE_NUMBER'].iloc[0]))
+		dpsel = dps[dps['NAME']==n]
+		dpsel.reset_index(inplace=True)
+		fnums.append(int(dpsel['FILE_NUMBER'].iloc[0]))
 	tnames = [x for _,x in sorted(zip(fnums,tnames))]
 
 # no targets - close it up
@@ -1901,9 +1921,9 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 	snames = [str(x) for x in snames]
 	fnums = []
 	for n in snames:
-		dps = dpc[dpc['NAME']==n]
-		dps.reset_index(inplace=True)
-		fnums.append(int(dps['FILE_NUMBER'].iloc[0]))
+		dpsel = dps[dps['NAME']==n]
+		dpsel.reset_index(inplace=True)
+		fnums.append(int(dpsel['FILE_NUMBER'].iloc[0]))
 	snames = [x for _,x in sorted(zip(fnums,snames))]
 
 # no standards? - give a warning
@@ -1918,6 +1938,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		dps = dpc[dpc['MODE']==m]
 		for n in snames:
 			dpx = dps[dps['NAME']==n]
+			dpx = dpx[dpx['TYPE']=='standard']
 			if len(dpx)>0:
 				dpx.reset_index(inplace=True)
 				fnum = np.array(dpx['FILE_NUMBER'])
@@ -2038,6 +2059,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 		# dpstds.reset_index(inplace=True)
 		for n in tnames:
 			dpsrc = dps[dps['NAME']==n]
+			dpsrc = dpsrc[dpsrc['TYPE']=='target']
 			if len(dpsrc)>0:
 				dpsrc.reset_index(inplace=True)
 				obsd['MODE'].append(str(m))
@@ -2093,7 +2115,7 @@ def writeDriver(dp,driver_file='driver.txt',data_folder='',options={},create_fol
 						if dpstdx['DELTA_{}'.format(k)].iloc[matchref]>MATCH_STATS[k]['limit']/MATCH_STATS[k]['scale']: 
 							logger.warning(' Best standard match {} to {} has a {} difference {:.2f} greater than {:.2f}'.format(obsd['STD_NAME'][-1],obsd['NAME'][-1],k,dpstdx['DELTA_{}'.format(k)].iloc[matchref]*MATCH_STATS[k]['scale'],MATCH_STATS[k]['limit']))
 					if dpstdx['SLIT'].iloc[matchref]!=obsd['SLIT'][-1]:
-							logger.warning(' Best standard match {} has slit of {}, different from {} slit of {}'.format(obsd['STD_NAME'][-1],dpstdx['DELTA_{}'.format(k)].iloc[matchref],obsd['NAME'][-1],obsd['SLIT'][-1]))
+							logger.warning(' Best standard match {} has slit of {}, different from {} slit of {}'.format(obsd['STD_NAME'][-1],dpstdx['SLIT'].iloc[matchref],obsd['NAME'][-1],obsd['SLIT'][-1]))
 					matchtext+='# {} {} ({}) -> {} ({}): dz={:.2f}, separation={:.1f} deg, dtime={:.1f} hr\n'.format(\
 						obsd['MODE'][-1],obsd['NAME'][-1],obsd['FILES'][-1],obsd['STD_NAME'][-1],obsd['STD_FILES'][-1],dpstdx['DELTA_AIRMASS'].iloc[matchref]*MATCH_STATS['AIRMASS']['scale'],dpstdx['DELTA_SEPARATION'].iloc[matchref]*MATCH_STATS['SEPARATION']['scale'],dpstdx['DELTA_MJD'].iloc[matchref]*MATCH_STATS['MJD']['scale']*24.)
 
@@ -2419,7 +2441,7 @@ def batchReduce(
 					if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
 					nim = 2
 					if spar['NOD'] in ['A']: nim = 1
-					if spar['APERTURE_METHOD'] in ['auto','stdA-B']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
+					if spar['APERTURE_METHOD'] in ['auto','psAminB']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
 					else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
 					indexinfo = {'nint': setup.state['nint'], 'prefix': spar['PREFIX'], 'suffix': '', 'extension': '.fits'}
 
@@ -2438,7 +2460,7 @@ def batchReduce(
 
 # subtraction and aperture trace only
 							ps.extract.extract(
-								reduction_mode='A-B',
+								reduction_mode=spar['NOD'],
 								files=[spar['PREFIX'],fnum], # do just a pair
 								flat_fullname=spar['FLAT_FILE'],
 								wavecal_fullname=spar['WAVECAL_FILE'],
@@ -2489,7 +2511,7 @@ def batchReduce(
 					if spar['NOD'] not in ['A-B']: spar['NAPS'] = 1
 					nim = 2
 					if spar['NOD'] in ['A']: nim = 1
-					if spar['APERTURE_METHOD'] in ['auto','stdA-B']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
+					if spar['APERTURE_METHOD'] in ['auto','psAminB']: aperture_find = [spar['APERTURE_METHOD'],spar['NAPS']]
 					else: aperture_find = [spar['APERTURE_METHOD'],spar['APERTURE_POSITIONS']]
 
 
