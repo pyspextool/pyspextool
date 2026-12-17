@@ -5,8 +5,23 @@ import pytest
 
 
 
+# SIMBAD outages that should skip the live test instead of failing it
+SIMBAD_BUSY = ("504 Server Error: Gateway Time-out", "TAP service too busy")
+
+
 @pytest.mark.simbad
 def test_query_simbad():
+    try:
+        _check_query_simbad()
+    except AssertionError:
+        raise
+    except Exception as error:
+        if any(text in str(error) for text in SIMBAD_BUSY):
+            pytest.skip(f"SIMBAD is busy: {error}")
+        raise
+
+
+def _check_query_simbad():
 
     result = query_simbad('HD 12345')
 
