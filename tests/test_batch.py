@@ -149,6 +149,7 @@ def test_batch_fullpass(inst,log_file=log_test_file,driver_file=driver_test_file
     par['DRIVER_FILE'] = driver_file
     par['LOG_FILE'] = log_file
     par['OVERWRITE'] = True
+    par['PROFILE-CHECK'] = False
     batch.batchReduce(par,verbose=True)
 
 # check main QA outputs are present

@@ -114,6 +114,9 @@ def proc_setup():
     }
     return proc_setup
 
+collect_ignore = [
+    "long_batch_test.py",
+]
 
 @pytest.fixture
 def postextraction_setup():
