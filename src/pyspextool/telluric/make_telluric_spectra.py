@@ -111,7 +111,7 @@ def make_telluric_spectra(
                 config.state["vega_continuum"],
                 config.state["vega_fitted_continuum"],
                 config.state["kernel"],
-                config.state["vega_pixelshift"],
+                config.state["model_pixelshift"],
                 config.state["control_points"][i][0],
                 config.state["control_points"][i][2],
                 int(config.state["standard_orders"][i]),
