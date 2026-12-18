@@ -38,6 +38,7 @@ def pyspextool_setup(
     raw_fits_extension: str = None,
     raw_fits_suffix: str = None,
     verbose: bool = None,
+    debug: bool = False,
     qa_show: bool = None,
     qa_showscale: float = None,
     qa_showblock: bool = None,
@@ -79,6 +80,10 @@ def pyspextool_setup(
         If False, sets the logging level to WARNING so only warnings and
         errors will be printed to the screen.
         If None, the value defaults to the user or package .toml value.
+
+    debug : {False, True}
+        If True, sets the logging level to DEBUG, overriding `verbose`.
+        Intended for troubleshooting; produces a great deal of output.
 
     qa_show : {None, False, True}
         If True, displays the quality assurance plots to the screen.
@@ -136,6 +141,8 @@ def pyspextool_setup(
                     raw_fits_extension, ['str','NoneType'], 
                     possible_values=[None, '.fits*', '.fits','.fits.gz'])
 
+    check_parameter('pyspextool_setup', 'debug', debug, 'bool')
+
     check_parameter('pyspextool_setup', 'qa_show', 
                     qa_show, ['bool','NoneType'])
 
@@ -181,7 +188,12 @@ def pyspextool_setup(
     # Set up verbose scale and logging
     #
 
-    if setup.state["toml_parameters"]["setup"]["verbose"] is True:
+    setup.state["debug"] = debug
+
+    if debug is True:
+        logging.getLogger("pyspextool").setLevel(logging.DEBUG)
+
+    elif setup.state["toml_parameters"]["setup"]["verbose"] is True:
         logging.getLogger("pyspextool").setLevel(logging.INFO)
 
     elif setup.state["toml_parameters"]["setup"]["verbose"] is False:
@@ -231,6 +243,7 @@ def pyspextool_setup(
     QA Write: {setup.state['toml_parameters']['setup']['qa_write']}
     QA Extension: {setup.state['toml_parameters']['setup']['plot']['qa_extension']}
     Verbose: {setup.state['toml_parameters']['setup']['verbose']}
+    Debug: {setup.state['debug']}
     Version: {setup.state['version']}
     """
 

@@ -7,6 +7,8 @@ Python.
 import logging
 from importlib.metadata import PackageNotFoundError, version
 
+from pyspextool import config
+
 # Version (must come before the subpackage imports, which may use it).
 try:
     __version__ = version("pyspextool")
@@ -40,9 +42,9 @@ def set_log_level(level):
 
     Notes
     -----
-    `pyspextool_setup(verbose=True)` is equivalent to "info" and
-    `verbose=False` to "warning".  Call this after `pyspextool_setup` to
-    override that choice, e.g. `pyspextool.set_log_level("debug")`.
+    `pyspextool_setup(verbose=True)` is equivalent to "info",
+    `verbose=False` to "warning", and `debug=True` to "debug".  Calling
+    this after `pyspextool_setup` overrides that choice.
     """
 
     if isinstance(level, str):
@@ -55,6 +57,9 @@ def set_log_level(level):
         level = numeric
 
     logger.setLevel(level)
+
+    # Let functions that re-apply the setup verbosity know to keep DEBUG.
+    config.state["debug"] = level <= logging.DEBUG
 
 
 if _version_missing:
