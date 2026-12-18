@@ -497,19 +497,19 @@ def check_qakeywords(**kwargs):
             if value is None:
 
                 if setup.state["verbose"] is True:
-                    logging.getLogger().setLevel(logging.INFO)
+                    logging.getLogger("pyspextool").setLevel(logging.INFO)
                     output['verbose'] = True
                     
                 if setup.state["verbose"] is False:
-                    logging.getLogger().setLevel(logging.ERROR)
+                    logging.getLogger("pyspextool").setLevel(logging.ERROR)
                     output['verbose'] = False
                     
             if value is True:
-                logging.getLogger().setLevel(logging.INFO)
+                logging.getLogger("pyspextool").setLevel(logging.INFO)
                 output['verbose'] = True
                 
             if value is False:
-                logging.getLogger().setLevel(logging.ERROR)
+                logging.getLogger("pyspextool").setLevel(logging.ERROR)
                 output['verbose'] = False
                 
         elif keyword == 'show':

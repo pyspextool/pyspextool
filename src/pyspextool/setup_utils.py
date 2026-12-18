@@ -11,27 +11,9 @@ from pyspextool.io.check import check_parameter, check_path, check_file
 from pyspextool.io import toml
 from pyspextool.pyspextoolerror import pySpextoolError
 from importlib.resources import files  # Python 3.10+
-from importlib.metadata import version, PackageNotFoundError
-
-parent_logger = logging.getLogger("pyspextool")
-parent_logger.setLevel(
-    logging.DEBUG
-)  # Set the default level of the parent logger
+from pyspextool import __version__
 
 logger = logging.getLogger(__name__)
-logger.debug(
-    f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
-)
-
-msg = f"logger.parent.name: {logger.parent.name}, logger.parent.level: {logger.parent.level}"
-logger.debug(msg)
-
-
-try:
-    __version__ = version("pyspextool")
-except PackageNotFoundError:
-    # package is not installed
-    pass
 
 
 mishu = pooch.create(
@@ -210,10 +192,10 @@ def pyspextool_setup(
     #
 
     if setup.state["toml_parameters"]["setup"]["verbose"] is True:
-        logger.setLevel(logging.INFO)
+        logging.getLogger("pyspextool").setLevel(logging.INFO)
 
     elif setup.state["toml_parameters"]["setup"]["verbose"] is False:
-        logger.setLevel(logging.ERROR)
+        logging.getLogger("pyspextool").setLevel(logging.ERROR)
 
     logger.info(
         f" Verbose set to { setup.state['toml_parameters']['setup']['verbose']}. \n"

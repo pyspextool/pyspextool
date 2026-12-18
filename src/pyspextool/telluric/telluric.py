@@ -1,4 +1,3 @@
-import logging
 
 from pyspextool import config as setup
 from pyspextool.io.check import check_parameter
@@ -6,8 +5,6 @@ from pyspextool.io import toml
 from pyspextool.telluric.make_correction_spectra import make_correction_spectra
 from pyspextool.telluric.correct_spectra import correct_spectra
 
-logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.INFO)
-logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.DEBUG)
 
 
 def telluric(
