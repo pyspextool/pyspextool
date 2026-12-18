@@ -11,26 +11,51 @@ package. Messages are printed to the screen as ``LEVEL: message``.
 Controlling the amount of output
 --------------------------------
 
-The ``verbose`` keyword of :func:`pyspextool.pyspextool_setup` sets the
-default level:
+The ``verbose`` and ``debug`` keywords of :func:`pyspextool.pyspextool_setup`
+set the level:
 
-* ``verbose=True``: INFO messages and above are shown (progress information).
-* ``verbose=False``: only WARNING messages and above are shown.
+.. list-table::
+   :header-rows: 1
+
+   * - ``verbose``
+     - ``debug``
+     - Logging level
+     - What you see
+   * - ``True`` (or ``None``, the default)
+     - ``False`` (default)
+     - INFO
+     - Progress messages, warnings, errors
+   * - ``False``
+     - ``False`` (default)
+     - WARNING
+     - Warnings and errors only
+   * - any
+     - ``True``
+     - DEBUG
+     - Everything, including detailed debugging output
+
+``debug=True`` overrides ``verbose``.
 
 Turning on debug messages
 -------------------------
 
-Call :func:`pyspextool.set_log_level` *after* ``pyspextool_setup``, because
-setup applies its own ``verbose`` choice::
+Pass ``debug=True`` to setup::
 
-   import pyspextool
    from pyspextool import pyspextool_setup
 
-   pyspextool_setup()
-   pyspextool.set_log_level("debug")   # or "info", "warning", "error"
+   pyspextool_setup(debug=True)
 
-The level may be a case-insensitive name or a :mod:`logging` constant such as
-``logging.DEBUG``.
+To change the level after setup (for example in a notebook), use
+:func:`pyspextool.set_log_level`, which takes a case-insensitive name
+(``"debug"``, ``"info"``, ``"warning"``, ``"error"``) or a :mod:`logging`
+constant such as ``logging.DEBUG``::
+
+   import pyspextool
+
+   pyspextool.set_log_level("debug")
+
+Running ``pyspextool_setup`` again resets the level from ``verbose`` and
+``debug``.
 
 Using your own logging configuration
 ------------------------------------
