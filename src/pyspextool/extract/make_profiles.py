@@ -2,6 +2,7 @@ import numpy as np
 import logging
 import os
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 from pyspextool.extract import config as extract
 from pyspextool.io.check import check_parameter
@@ -126,11 +127,7 @@ def make_profiles(
 
     # Set Verbosity
 
-    if parms["verbose"] is True:
-        logger.setLevel(logging.INFO)
-            
-    else:
-        logger.setLevel(logging.ERROR)
+    set_verbosity(parms["verbose"])
 
     #
     # Build the profiles

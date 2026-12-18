@@ -2,6 +2,7 @@ import numpy as np
 import logging
 import os
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 from pyspextool.extract import config
 from pyspextool.io import toml
@@ -195,11 +196,7 @@ def select_orders(
 
     # Set Verbosity
 
-    if parms["verbose"] is True:
-        logger.setLevel(logging.INFO)
-
-    else:
-        logger.setLevel(logging.ERROR)
+    set_verbosity(parms["verbose"])
 
     # Update command line
 

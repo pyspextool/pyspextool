@@ -5,6 +5,7 @@ import os
 import logging
 import glob
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 from pyspextool.extract import config as extract
 
@@ -240,11 +241,7 @@ def load_image(
         
         # Set Verbosity
 
-        if parms["verbose"] is True:
-            logger.setLevel(logging.INFO)
-            
-        else:
-            logger.setLevel(logging.ERROR)
+        set_verbosity(parms["verbose"])
                                 
         #
         # Create and ensure that the flat field and wavecal file existence
@@ -421,11 +418,7 @@ def load_image(
 
         # Set Verbosity
 
-        if parms["verbose"] is True:
-            logger.setLevel(logging.INFO)
-            
-        else:
-            logger.setLevel(logging.ERROR)
+        set_verbosity(parms["verbose"])
                 
     #
     # Create the full input file names

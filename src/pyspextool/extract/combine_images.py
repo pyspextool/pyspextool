@@ -3,6 +3,7 @@ import importlib
 from astropy.io import fits
 import logging
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 
 from pyspextool.extract.core import median_backgroundsubtraction_1dxd
@@ -219,11 +220,7 @@ def combine_images(
 
     # Set Verbosity
 
-    if parms["verbose"] is True:
-        logger.setLevel(logging.INFO)
-
-    else:
-        logger.setLevel(logging.ERROR)
+    set_verbosity(parms["verbose"])
 
     # Let the user know what you are doing.
 
