@@ -23,7 +23,6 @@ import pyspextool as ps
 from pyspextool import config as setup
 from pyspextool.batch import batch
 from astroquery.simbad import Simbad
-simbad_url = Simbad.server
 from pyspextool.io.files import extract_filestring,make_full_path
 from pyspextool.pyspextoolerror import pySpextoolError
 
@@ -142,6 +141,10 @@ def makeQApage(
 	'''
 
 	logger.info(' Writing QA page \n--------------------\n')
+
+	# SIMBAD mirror for the page's links: read it now, not at import, so it is
+	# the mirror Simbad.find_mirror() picked in query_simbad()
+	simbad_url = Simbad.server
 
 # update default parameters with options
 	qa_parameters = copy.deepcopy(QA_PARAMETERS)
