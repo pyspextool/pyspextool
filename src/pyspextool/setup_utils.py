@@ -155,16 +155,6 @@ def pyspextool_setup(
     # fmt: on
 
     #
-    # Report what you are doing
-    #
-
-    message = " pySpextool Setup"
-    logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
-    # logger.debug(
-    #     f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
-    # )
-
-    #
     # Get the package path
     #
 
@@ -196,6 +186,14 @@ def pyspextool_setup(
 
     elif setup.state["toml_parameters"]["setup"]["verbose"] is False:
         logging.getLogger("pyspextool").setLevel(logging.WARNING)
+
+    #
+    # Report what you are doing (after the level is set, so verbose=False
+    # silences it)
+    #
+
+    message = " pySpextool Setup"
+    logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
 
     logger.info(
         f" Verbose set to { setup.state['toml_parameters']['setup']['verbose']}. \n"
