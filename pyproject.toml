@@ -14,7 +14,7 @@ dependencies = [
     "scipy<1.18",
     "matplotlib",
     "numpy <2.0",
-    "pandas<3.1",
+    "pandas<3",  # <3: batch.py uses chained assignment, which silently does nothing in pandas 3
     "git-lfs",
     "astroquery @ git+https://github.com/astropy/astroquery.git",  # dev version until 0.4.13: needs the find_mirror fix (astropy/astroquery#3729)
     "specutils>=2.0",

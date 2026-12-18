@@ -5,8 +5,7 @@ import pytest
 import os
 import glob
 
-# the standard star information is looked up in SIMBAD
-pytestmark = pytest.mark.simbad
+# the standard star information is given as a dict (see conftest.py), so SIMBAD is not needed
 
 
 @pytest.mark.parametrize("setup_name", [
@@ -50,7 +49,7 @@ def test_telluric_postextraction(setup_name, postextraction_setup):
     telluric(
         object_combined,
         standard_combined,
-        setup_dict["standard_name"],
+        setup_dict["standard_info"],
         'telluric',
         'tcspectra_object',
         verbose=False,
@@ -106,7 +105,7 @@ def test_telluric_precomputed(setup_name, postextraction_setup):
     telluric(
         object_combined,
         standard_combined,
-        setup_dict["standard_name"],
+        setup_dict["standard_info"],
         'telluric_precomp',
         'tcspectra_combined',
         verbose=False,
@@ -123,7 +122,7 @@ def test_telluric_precomputed(setup_name, postextraction_setup):
     telluric(
         setup_dict["object_files"],
         standard_combined,
-        setup_dict["standard_name"],
+        setup_dict["standard_info"],
         'telluric_precomp',  # Reuse the pre-computed correction
         'tcspectra_individual',
         verbose=False,

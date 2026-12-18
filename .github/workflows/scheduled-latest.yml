@@ -1,0 +1,95 @@
+# Early warning for incompatibilities with new releases of our dependencies.
+# Installs the latest release of every dependency, IGNORING the version caps in
+# pyproject.toml (including requires-python), then runs the fast tests. A failure here does not mean that
+# pyspextool is broken for users; it means something needs attention before we
+# can raise a cap. Deprecation and other warnings are shown in the run summary.
+
+name: Tests with latest dependencies
+
+on:
+  workflow_dispatch:
+  pull_request: # only for PRs that edit this workflow, so changes to it can be tested
+    paths:
+      - '.github/workflows/scheduled-latest.yml'
+  schedule:
+    - cron: '0 5 1 * *' # At 05:00 on the 1st of every month
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # one Python version failing shouldn't hide results from the others
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        lfs: true
+        submodules: true
+    - name: work around permission issue. # relevant issue https://github.com/actions/checkout/issues/766
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - name: Create LFS file list # relevant issue https://github.com/actions/checkout/issues/165#issuecomment-1639209867_
+      run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+    - name: LFS Cache
+      uses: actions/cache@v4
+      with:
+        path: .git/lfs/objects
+        key: ${{ runner.os }}-lfs-${{ hashFiles('.lfs-assets-id') }}
+        restore-keys: |
+          ${{ runner.os }}-lfs-
+          ${{ runner.os }}
+
+    - name: Git LFS Pull
+      run: git lfs pull
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+        cache: 'pip'
+
+    - name: Install latest dependencies, ignoring version caps
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        # Get the dependency names (without version limits) from pyproject.toml
+        python - > latest-requirements.txt <<'EOF'
+        import re, tomllib
+        with open("pyproject.toml", "rb") as f:
+            project = tomllib.load(f)["project"]
+        for req in project["dependencies"] + project["optional-dependencies"]["test"]:
+            print(re.match(r"[A-Za-z0-9._-]+", req).group())
+        EOF
+        python -m pip install --upgrade -r latest-requirements.txt
+        # --no-deps, otherwise pip would downgrade everything to satisfy the caps
+        # --ignore-requires-python, so we can test Python versions we don't support yet
+        python -m pip install --no-deps --ignore-requires-python .
+
+    - name: Report installed versions
+      run: |
+        {
+          echo "### Installed versions (Python ${{ matrix.python-version }})"
+          echo '```'
+          python -m pip list
+          echo '```'
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Test with pytest
+      shell: bash # includes pipefail, so a test failure still fails this step
+      run: |
+        # simbad tests are skipped: they fail when SIMBAD is busy, which says nothing about new packages
+        pytest -v -m "not slow and not simbad" 2>&1 | tee pytest-output.txt
+
+    - name: Report failures and warnings
+      if: always()
+      run: |
+        [ -f pytest-output.txt ] || exit 0
+        {
+          echo "### Failures, errors, and warnings (Python ${{ matrix.python-version }})"
+          echo '```'
+          sed -n -E '/^=+ (ERRORS|FAILURES|warnings summary|short test summary)/,$p' pytest-output.txt | tail -c 900000
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

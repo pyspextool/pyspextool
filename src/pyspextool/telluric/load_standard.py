@@ -18,6 +18,7 @@ from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.utils.interpolate import linear_interp1d
 from pyspextool.setup_utils import mishu # pooch class for caching files
 
+logger = logging.getLogger("pyspextool")
 
 def load_standard(
     standardfile_fullname: str,
@@ -194,7 +195,7 @@ def load_standard(
     # Set default things
 
     config.state['standard_rv'] = 0.0
-    config.state['vega_pixelshift'] = 0.0
+    config.state['model_pixelshift'] = 0.0
 
     #
     # Load and store the hydrogen lines
