@@ -1,6 +1,8 @@
 import logging
 
-import pyspextool  # noqa: F401  (importing the package configures the logger)
+import pytest
+
+import pyspextool
 
 
 def test_parent_logger_configured():
@@ -20,5 +22,21 @@ def test_parent_level_controls_children():
 
         parent.setLevel(logging.DEBUG)
         assert child.isEnabledFor(logging.DEBUG)
+    finally:
+        parent.setLevel(original)
+
+
+def test_set_log_level():
+    parent = logging.getLogger("pyspextool")
+    original = parent.level
+    try:
+        pyspextool.set_log_level("debug")
+        assert parent.level == logging.DEBUG
+        pyspextool.set_log_level("WARNING")
+        assert parent.level == logging.WARNING
+        pyspextool.set_log_level(logging.ERROR)
+        assert parent.level == logging.ERROR
+        with pytest.raises(ValueError):
+            pyspextool.set_log_level("loud")
     finally:
         parent.setLevel(original)
