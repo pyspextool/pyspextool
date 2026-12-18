@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "Please cite pySpextool using the Zenodo record linked below."
+type: software
+title: "pySpextool"
+authors:
+  - name: "pySpextool contributors"
+url: "https://zenodo.org/records/25337608"
