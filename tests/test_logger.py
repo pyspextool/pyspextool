@@ -5,6 +5,18 @@ import pytest
 import pyspextool
 
 
+def _setup(tmp_path, **kwargs):
+    """Run pyspextool_setup with distinct, existing directories."""
+    paths = {}
+    for name in ("raw", "cal", "proc", "qa"):
+        (tmp_path / name).mkdir(exist_ok=True)
+        paths[f"{name}_path"] = str(tmp_path / name)
+
+    pyspextool.pyspextool_setup(
+        instrument="spex", qa_show=False, qa_write=False, **paths, **kwargs
+    )
+
+
 def test_parent_logger_configured():
     parent = logging.getLogger("pyspextool")
     assert parent.handlers
@@ -55,16 +67,7 @@ def test_setup_levels(tmp_path, kwargs, expected):
     parent = logging.getLogger("pyspextool")
     original = parent.level
     try:
-        pyspextool.pyspextool_setup(
-            instrument="spex",
-            raw_path=str(tmp_path),
-            cal_path=str(tmp_path),
-            proc_path=str(tmp_path),
-            qa_path=str(tmp_path),
-            qa_show=False,
-            qa_write=False,
-            **kwargs,
-        )
+        _setup(tmp_path, **kwargs)
         assert parent.level == expected
     finally:
         parent.setLevel(original)
@@ -99,16 +102,7 @@ def test_check_qakeywords_verbose_none(tmp_path):
     parent = logging.getLogger("pyspextool")
     original = parent.level
     try:
-        pyspextool.pyspextool_setup(
-            instrument="spex",
-            raw_path=str(tmp_path),
-            cal_path=str(tmp_path),
-            proc_path=str(tmp_path),
-            qa_path=str(tmp_path),
-            qa_show=False,
-            qa_write=False,
-            verbose=False,
-        )
+        _setup(tmp_path, verbose=False)
         assert check_qakeywords(verbose=None)["verbose"] is False
         assert parent.level == logging.WARNING
         assert check_qakeywords(verbose=True)["verbose"] is True
