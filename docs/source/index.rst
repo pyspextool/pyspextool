@@ -96,6 +96,7 @@ Contents
    :caption: Contents:
 
    batch
+   logging
    api
    
 *Search*
