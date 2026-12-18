@@ -76,8 +76,8 @@ def pyspextool_setup(
     verbose : {None, True, False}
         If True, sets the logging level to INFO and lots of information
         will be printed to the screen.
-        If False, sets the logging level to ERROR and Only important
-        information will be printed to the screen.
+        If False, sets the logging level to WARNING so only warnings and
+        errors will be printed to the screen.
         If None, the value defaults to the user or package .toml value.
 
     qa_show : {None, False, True}
@@ -195,7 +195,7 @@ def pyspextool_setup(
         logging.getLogger("pyspextool").setLevel(logging.INFO)
 
     elif setup.state["toml_parameters"]["setup"]["verbose"] is False:
-        logging.getLogger("pyspextool").setLevel(logging.ERROR)
+        logging.getLogger("pyspextool").setLevel(logging.WARNING)
 
     logger.info(
         f" Verbose set to { setup.state['toml_parameters']['setup']['verbose']}. \n"
@@ -266,8 +266,8 @@ def _load_parameters(
     verbose : {None, True, False}
         If True, sets the logging level to INFO and lots of information
         will be printed to the screen.
-        If False, sets the logging level to ERROR and Only important
-        information will be printed to the screen.
+        If False, sets the logging level to WARNING so only warnings and
+        errors will be printed to the screen.
         If None, the value defaults to the user or package .toml value.
 
     qa_show : {None, False, True}
