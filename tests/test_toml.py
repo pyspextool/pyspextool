@@ -1,70 +1,77 @@
-from pyspextool.setup_utils import pyspextool_setup
-import pytest
+import logging
 import os
 import shutil
-import logging
+
+import pytest
+
 from pyspextool.pyspextoolerror import pySpextoolError
+from pyspextool.setup_utils import pyspextool_setup
 
-logger = logging.getLogger(__name__)
-
-def test_toml(caplog):
-
-    # Anchor to this file so the test works from any working directory.
-    toml_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             'test_data', 'toml')
+# Anchor to this file so the tests work from any working directory.
+TEST_TOML_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "test_data", "toml"
+)
 
 
-# There are three cases.  1) The file exists and is correct, 
+# There are three cases.  1) The file exists and is correct,
 # 2) the file exists but there is a typo inside, and 3) the file doesn't exist.
 
 
-# Case #1
+@pytest.fixture
+def toml_dir(tmp_path):
+    """An empty scratch directory for user toml files.
 
-    goodfile_path = os.path.join(toml_path, 'goodparameters.toml')
-    userfile_path = os.path.join(toml_path, 'parameters.toml')
+    Tests copy files into it, so nothing is ever written into the
+    test_data submodule, even if a test fails part way through.
+    """
+    return str(tmp_path)
+
+
+@pytest.fixture
+def pyspextool_logger():
+    """Restore the pyspextool logger's level and propagation after a test.
+
+    pyspextool_setup() changes the logger level, and the logger does not
+    propagate to the root logger (which is where caplog listens).
+    """
+    logger = logging.getLogger("pyspextool")
+    level, propagate = logger.level, logger.propagate
+    yield logger
+    logger.setLevel(level)
+    logger.propagate = propagate
+
+
+def test_toml_good_user_file(toml_dir, pyspextool_logger):
+    """Case 1: a correct user parameters.toml is accepted."""
 
     shutil.copy(
-        goodfile_path,
-        userfile_path,
-    )
-    
-    # Setup pyspextool
-    pyspextool_setup(
-        instrument='spex',
-        toml_path=toml_path,
-        verbose=False,
+        os.path.join(TEST_TOML_DIR, "goodparameters.toml"),
+        os.path.join(toml_dir, "parameters.toml"),
     )
 
-# Case #2
+    pyspextool_setup(instrument="spex", toml_path=toml_dir, verbose=False)
 
-    badfile_path = os.path.join(toml_path, 'badparameters.toml')
-    userfile_path = os.path.join(toml_path, 'parameters.toml')
+
+def test_toml_bad_user_file(toml_dir, pyspextool_logger):
+    """Case 2: a user parameters.toml with a typo raises an error."""
 
     shutil.copy(
-        badfile_path,
-        userfile_path,
+        os.path.join(TEST_TOML_DIR, "badparameters.toml"),
+        os.path.join(toml_dir, "parameters.toml"),
     )
-
 
     with pytest.raises(pySpextoolError):
-    
-        # Setup pyspextool
-        pyspextool_setup(
-            instrument='spex',
-            toml_path=toml_path,
-            verbose=False,
-        )
-
-# Case #3.  I attempted to catch the log saying "there is no toml file"
-# but there was some problems with capturing the log that I couldn't figure out.
-
-    userfile_path = os.path.join(toml_path, 'parameters.toml')
-    os.remove(userfile_path)
+        pyspextool_setup(instrument="spex", toml_path=toml_dir, verbose=False)
 
 
-    pyspextool_setup(
-        instrument='spex',
-        toml_path=toml_path,
-        verbose=False,
-    )
-    
+def test_toml_no_user_file(toml_dir, pyspextool_logger, caplog):
+    """Case 3: a missing user parameters.toml is fine and is logged."""
+
+    # The pyspextool logger does not propagate, so let its records reach
+    # caplog's handler on the root logger.  The message is logged at INFO,
+    # so verbose must be True or the logger level will suppress it.
+    pyspextool_logger.propagate = True
+
+    pyspextool_setup(instrument="spex", toml_path=toml_dir, verbose=True)
+
+    assert "There is no user toml file" in caplog.text
