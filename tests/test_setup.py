@@ -43,6 +43,7 @@ def test_set_paths_raw(setup_name, raw_setup):
         setup_dict["cal_path"],
         setup_dict["proc_path"],
         setup_dict["qa_path"],
+        None,
     )
 
     assert setup.state["raw_path"] == os.path.abspath(setup_dict["raw_path"])
@@ -60,6 +61,7 @@ def test_set_paths_proc(setup_name, proc_setup):
         setup_dict["cal_path"],
         setup_dict["proc_path"],
         setup_dict["qa_path"],
+        None,
     )
 
     assert setup.state["raw_path"] == os.path.abspath(setup_dict["raw_path"])
