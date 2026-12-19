@@ -57,6 +57,14 @@ constant such as ``logging.DEBUG``::
 Running ``pyspextool_setup`` again resets the level from ``verbose`` and
 ``debug``.
 
+.. note::
+
+   The level is applied *after* the parameter ``.toml`` files are loaded.
+   Messages logged while loading them (for example, "There is no user toml
+   file") are therefore filtered by the level left over from before the call:
+   INFO on a fresh import, or whatever the previous ``pyspextool_setup`` call
+   set.
+
 Using your own logging configuration
 ------------------------------------
 
@@ -69,3 +77,26 @@ handler to the pyspextool logger, for example to also write a log file::
 
    handler = logging.FileHandler("pyspextool.log")
    logging.getLogger("pyspextool").addHandler(handler)
+
+Capturing log messages in tests
+-------------------------------
+
+Because the ``pyspextool`` logger does not pass messages to the root logger,
+pytest's ``caplog`` fixture (which listens on the root logger) will not see
+them by default. In a test, allow propagation and set the level you need
+before calling the code under test::
+
+   import logging
+
+   def test_something(caplog):
+       logger = logging.getLogger("pyspextool")
+       logger.propagate = True
+       logger.setLevel(logging.INFO)
+
+       ...  # call pyspextool code
+
+       assert "expected message" in caplog.text
+
+``pyspextool_setup`` changes the logger level, so restore ``propagate`` and
+the level at the end of the test (a fixture works well) to avoid affecting
+other tests. See ``tests/test_toml.py`` for an example.
