@@ -9,7 +9,9 @@ logger = logging.getLogger(__name__)
 
 def test_toml(caplog):
 
-    toml_path = os.path.join('test_data','toml')
+    # Anchor to this file so the test works from any working directory.
+    toml_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             'test_data', 'toml')
 
 
 # There are three cases.  1) The file exists and is correct, 
@@ -18,8 +20,8 @@ def test_toml(caplog):
 
 # Case #1
 
-    goodfile_path = os.path.join('test_data','toml','goodparameters.toml')
-    userfile_path = os.path.join('test_data','toml','parameters.toml')
+    goodfile_path = os.path.join(toml_path, 'goodparameters.toml')
+    userfile_path = os.path.join(toml_path, 'parameters.toml')
 
     shutil.copy(
         goodfile_path,
@@ -35,8 +37,8 @@ def test_toml(caplog):
 
 # Case #2
 
-    badfile_path = os.path.join('test_data','toml','badparameters.toml')
-    userfile_path = os.path.join('test_data','toml','parameters.toml')
+    badfile_path = os.path.join(toml_path, 'badparameters.toml')
+    userfile_path = os.path.join(toml_path, 'parameters.toml')
 
     shutil.copy(
         badfile_path,
@@ -56,7 +58,7 @@ def test_toml(caplog):
 # Case #3.  I attempted to catch the log saying "there is no toml file"
 # but there was some problems with capturing the log that I couldn't figure out.
 
-    userfile_path = os.path.join('test_data','toml','parameters.toml')
+    userfile_path = os.path.join(toml_path, 'parameters.toml')
     os.remove(userfile_path)
 
 
