@@ -2,6 +2,7 @@ from astropy.io import fits
 import os
 import logging
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 from pyspextool.merge import config
 from pyspextool.io.check import check_parameter
@@ -101,11 +102,7 @@ def write_spectrum(
 
     # Set Verbosity
     
-    if parms["verbose"] is True:
-        logger.setLevel(logging.INFO)
-
-    else:
-        logger.setLevel(logging.ERROR)
+    set_verbosity(parms["verbose"])
     
     #
     # Now start the work

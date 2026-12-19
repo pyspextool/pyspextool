@@ -11,27 +11,9 @@ from pyspextool.io.check import check_parameter, check_path, check_file
 from pyspextool.io import toml
 from pyspextool.pyspextoolerror import pySpextoolError
 from importlib.resources import files  # Python 3.10+
-from importlib.metadata import version, PackageNotFoundError
-
-parent_logger = logging.getLogger("pyspextool")
-parent_logger.setLevel(
-    logging.DEBUG
-)  # Set the default level of the parent logger
+from pyspextool import __version__
 
 logger = logging.getLogger(__name__)
-logger.debug(
-    f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
-)
-
-msg = f"logger.parent.name: {logger.parent.name}, logger.parent.level: {logger.parent.level}"
-logger.debug(msg)
-
-
-try:
-    __version__ = version("pyspextool")
-except PackageNotFoundError:
-    # package is not installed
-    pass
 
 
 mishu = pooch.create(
@@ -56,6 +38,7 @@ def pyspextool_setup(
     raw_fits_extension: str = None,
     raw_fits_suffix: str = None,
     verbose: bool = None,
+    debug: bool = False,
     qa_show: bool = None,
     qa_showscale: float = None,
     qa_showblock: bool = None,
@@ -94,9 +77,13 @@ def pyspextool_setup(
     verbose : {None, True, False}
         If True, sets the logging level to INFO and lots of information
         will be printed to the screen.
-        If False, sets the logging level to ERROR and Only important
-        information will be printed to the screen.
+        If False, sets the logging level to WARNING so only warnings and
+        errors will be printed to the screen.
         If None, the value defaults to the user or package .toml value.
+
+    debug : {False, True}
+        If True, sets the logging level to DEBUG, overriding `verbose`.
+        Intended for troubleshooting; produces a great deal of output.
 
     qa_show : {None, False, True}
         If True, displays the quality assurance plots to the screen.
@@ -154,6 +141,8 @@ def pyspextool_setup(
                     raw_fits_extension, ['str','NoneType'], 
                     possible_values=[None, '.fits*', '.fits','.fits.gz'])
 
+    check_parameter('pyspextool_setup', 'debug', debug, 'bool')
+
     check_parameter('pyspextool_setup', 'qa_show', 
                     qa_show, ['bool','NoneType'])
 
@@ -171,16 +160,6 @@ def pyspextool_setup(
                     possible_values=setup.state['qa_extensions']+[None])
 
     # fmt: on
-
-    #
-    # Report what you are doing
-    #
-
-    message = " pySpextool Setup"
-    logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
-    # logger.debug(
-    #     f"Logger level: {logging.getLevelName(logger.getEffectiveLevel()) }"
-    # )
 
     #
     # Get the package path
@@ -209,11 +188,24 @@ def pyspextool_setup(
     # Set up verbose scale and logging
     #
 
-    if setup.state["toml_parameters"]["setup"]["verbose"] is True:
-        logger.setLevel(logging.INFO)
+    setup.state["debug"] = debug
+
+    if debug is True:
+        logging.getLogger("pyspextool").setLevel(logging.DEBUG)
+
+    elif setup.state["toml_parameters"]["setup"]["verbose"] is True:
+        logging.getLogger("pyspextool").setLevel(logging.INFO)
 
     elif setup.state["toml_parameters"]["setup"]["verbose"] is False:
-        logger.setLevel(logging.ERROR)
+        logging.getLogger("pyspextool").setLevel(logging.WARNING)
+
+    #
+    # Report what you are doing (after the level is set, so verbose=False
+    # silences it)
+    #
+
+    message = " pySpextool Setup"
+    logger.info(message + "\n" + "-" * (len(message) + 5) + "\n")
 
     logger.info(
         f" Verbose set to { setup.state['toml_parameters']['setup']['verbose']}. \n"
@@ -251,6 +243,7 @@ def pyspextool_setup(
     QA Write: {setup.state['toml_parameters']['setup']['qa_write']}
     QA Extension: {setup.state['toml_parameters']['setup']['plot']['qa_extension']}
     Verbose: {setup.state['toml_parameters']['setup']['verbose']}
+    Debug: {setup.state['debug']}
     Version: {setup.state['version']}
     """
 
@@ -284,8 +277,8 @@ def _load_parameters(
     verbose : {None, True, False}
         If True, sets the logging level to INFO and lots of information
         will be printed to the screen.
-        If False, sets the logging level to ERROR and Only important
-        information will be printed to the screen.
+        If False, sets the logging level to WARNING so only warnings and
+        errors will be printed to the screen.
         If None, the value defaults to the user or package .toml value.
 
     qa_show : {None, False, True}

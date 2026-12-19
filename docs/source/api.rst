@@ -11,6 +11,12 @@ API
 ..    batch/batch/processFolder
 
 
+Package-level Functions
+-----------------------
+
+.. autofunction:: pyspextool.set_log_level
+
+
 I/O Routines
 ------------
 

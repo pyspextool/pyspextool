@@ -1,6 +1,7 @@
 import numpy as np
 import logging
 
+from pyspextool.io.check import set_verbosity
 from pyspextool import config as setup
 from pyspextool.merge import config as config
 from pyspextool.io.check import check_parameter, check_sansfits
@@ -73,11 +74,7 @@ def load_spectra(
 
     # Set Verbosity
 
-    if parms["verbose"] is True:
-        logger.setLevel(logging.INFO)
-
-    else:
-        logger.setLevel(logging.ERROR)
+    set_verbosity(parms["verbose"])
 
     #
     # Now start the work

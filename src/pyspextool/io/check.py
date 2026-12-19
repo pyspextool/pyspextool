@@ -8,6 +8,29 @@ from pyspextool.pyspextoolerror import pySpextoolError
 
 
 
+def set_verbosity(verbose):
+    """
+    Set the pyspextool logging level from a `verbose` value.
+
+    Parameters
+    ----------
+    verbose : bool
+        True sets INFO.  False sets WARNING, so only warnings and errors
+        are shown.  If `debug=True` was given to `pyspextool_setup` (or
+        `set_log_level("debug")` was called), the level stays at DEBUG.
+
+    """
+
+    if setup.state.get("debug") is True:
+        level = logging.DEBUG
+    elif verbose is True:
+        level = logging.INFO
+    else:
+        level = logging.WARNING
+
+    logging.getLogger("pyspextool").setLevel(level)
+
+
 def check_path(path:str,
                make_absolute:bool=False):
 
@@ -493,25 +516,13 @@ def check_qakeywords(**kwargs):
         value = kwargs.get(keyword)
 
         if keyword == 'verbose':
-            
-            if value is None:
 
-                if setup.state["verbose"] is True:
-                    logging.getLogger().setLevel(logging.INFO)
-                    output['verbose'] = True
-                    
-                if setup.state["verbose"] is False:
-                    logging.getLogger().setLevel(logging.ERROR)
-                    output['verbose'] = False
-                    
-            if value is True:
-                logging.getLogger().setLevel(logging.INFO)
-                output['verbose'] = True
-                
-            if value is False:
-                logging.getLogger().setLevel(logging.ERROR)
-                output['verbose'] = False
-                
+            if value is None:
+                value = setup.state["toml_parameters"]["setup"]["verbose"]
+
+            set_verbosity(value)
+            output['verbose'] = value
+
         elif keyword == 'show':
 
             if value is None:
