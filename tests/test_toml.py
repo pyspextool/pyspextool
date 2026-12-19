@@ -68,9 +68,14 @@ def test_toml_no_user_file(toml_dir, pyspextool_logger, caplog):
     """Case 3: a missing user parameters.toml is fine and is logged."""
 
     # The pyspextool logger does not propagate, so let its records reach
-    # caplog's handler on the root logger.  The message is logged at INFO,
-    # so verbose must be True or the logger level will suppress it.
+    # caplog's handler on the root logger.
     pyspextool_logger.propagate = True
+
+    # The message is logged at INFO while the toml files are loaded, which
+    # happens *before* pyspextool_setup applies `verbose` to the logger.  So
+    # the level left over from an earlier call (e.g. WARNING after a
+    # verbose=False test) would suppress it.  Set the level explicitly.
+    pyspextool_logger.setLevel(logging.INFO)
 
     pyspextool_setup(instrument="spex", toml_path=toml_dir, verbose=True)
 
