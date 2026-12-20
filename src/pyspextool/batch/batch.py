@@ -72,7 +72,6 @@ from pyspextool.batch import qa
 from pyspextool.io.files import extract_filestring,make_full_path
 from pyspextool.io.read import read_spectra_fits
 from pyspextool.utils.arrays import numberList
-from pyspextool.io.simbad_mirrors import simbad_available
 from pyspextool.pyspextoolerror import pySpextoolError
 from pyspextool.plot.plot_spectra import plot_spectra
 

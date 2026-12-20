@@ -44,9 +44,6 @@ I/O Routines
 .. automodule:: pyspextool.io.read
    :members:
 
-.. automodule:: pyspextool.io.simbad_mirrors
-   :members:
-
 .. automodule:: pyspextool.io.sptype2teff
    :members:
 
