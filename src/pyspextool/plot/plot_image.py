@@ -310,7 +310,7 @@ def doplot(
             pl.fill_between(x, bot, y2=top, color='purple', alpha=0.15)
 
             delta = xranges[i, 1] - xranges[i, 0]
-            idx = np.fix(delta * 0.02).astype(int)
+            idx = np.trunc(delta * 0.02).astype(int)
 
             pl.text(x[idx], (top[idx] + bot[idx]) / 2., str(orders[i]),
                     color='yellow', verticalalignment='center')
