@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+authors:
+- family-names: "Cushing"
+  given-names: "Michael"
+  orcid: "https://orcid.org/0000-0001-7780-3352"
+- family-names: "Burgasser"
+  given-names: "Adam"
+  orcid: "https://orcid.org/0000-0002-6523-9536"
+- family-names: "Cruz"
+  given-names: "Kelle"
+  orcid: "https://orcid.org/0000-0002-1821-0650"
+- family-names: "Theissen"
+  given-names: "Christopher"
+  orcid: "https://orcid.org/0000-0002-9807-5435"
+- family-names: "Hsu"
+  given-names: "Chih-chun"
+  orcid: "https://orcid.org/0000-0002-5370-7494"
+title: "pyspextool"
+version: 4.0.0
+doi: 10.5281/zenodo.15122940
+date-released: 2026-12-19
+url: "https://github.com/pyspextool/pyspextool"
