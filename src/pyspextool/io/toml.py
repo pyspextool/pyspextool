@@ -98,6 +98,74 @@ def update_tomldict(
     return toml_dictionary
 
 
+def compare_toml_dictionaries(
+    package_toml_dictionary:dict,
+    user_toml_dictionary:dict,
+):
+
+    """
+    Returns parameter_toml_dictionary with values from user_toml_dictionary.
+
+    Parameters
+    ----------
+    package_toml_dictionary : dict
+        A dictionary created from the pySpextool parameter.toml package file.
+        The first key must be 'toml_fullpath' and contain the fullpath to the 
+        toml file.  
+
+    user_toml_dictionary : dict
+        A dictionary created from a pySpextool user .toml file.  The first 
+        key must be 'toml_fullpath' and contain the fullpath to the toml file.  
+
+    Returns
+    -------
+    dict 
+       The same dictionary as `anchor_toml_dictionary` but with values updated
+       from `update_toml_dictionary` if given.
+
+    Notes
+    -----
+    This was written by Claude Opus 5.5 to avoid having to think too hard.
+
+    """
+
+    # 
+    # Do standard checks
+    #
+
+    # fmt: off
+
+    check_parameter('compare_toml_dictionary', 'package_toml_dictionary', 
+                    package_toml_dictionary, 'dict')
+
+    check_parameter('compare_toml_dictionary', 'user_toml_dictionary', 
+                    user_toml_dictionary, 'dict')
+    
+    # fmt: on
+
+
+    toml_fullpath = user_toml_dictionary['toml_fullpath']
+
+    update = dict(list(user_toml_dictionary.items())[1:]) 
+    stack = [(package_toml_dictionary, update, '')]
+
+    while stack:
+        b, n, path = stack.pop()
+        for key, value in n.items():
+            here = f'{path}.{key}' if path else key
+            if key not in b:
+                message = (
+                    f"Unknown parameter '{here}' in user toml file "+
+                    toml_fullpath
+                )
+                raise pySpextoolError(message)
+
+            if isinstance(value, dict) and isinstance(b.get(key), dict):
+                stack.append((b[key], value, here))   # handle this sub-table later
+            else:
+                b[key] = value
+
+    return package_toml_dictionary
 
 
 
